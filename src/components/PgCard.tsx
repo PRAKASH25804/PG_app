@@ -17,12 +17,25 @@ interface PgCardProps {
 }
 
 export function PgCard({ pg, distanceKm, onPress, showCompare = true }: PgCardProps) {
-  const { theme, currentUser, userFavourites, toggleFavourite, compareIds, toggleCompare } =
-    useApp();
+  const {
+    theme,
+    currentUser,
+    userFavourites,
+    toggleFavourite,
+    compareIds,
+    toggleCompare,
+    reviews,
+  } = useApp();
 
   const isFavourite = userFavourites.includes(pg.id);
   const isCompared = compareIds.includes(pg.id);
   const smartMatch = useMemo(() => computeSmartMatch(pg, currentUser), [pg, currentUser]);
+  const ratingText = useMemo(() => {
+    const pgRevs = reviews.filter((r) => r.pgId === pg.id);
+    if (pgRevs.length === 0) return '4.7';
+    const avg = pgRevs.reduce((acc, r) => acc + r.rating, 0) / pgRevs.length;
+    return avg.toFixed(1);
+  }, [reviews, pg.id]);
 
   const genderBg =
     pg.gender === 'Boys'
@@ -103,9 +116,13 @@ export function PgCard({ pg, distanceKm, onPress, showCompare = true }: PgCardPr
           <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
             {pg.name}
           </Text>
-          {pg.verified ? (
-            <Ionicons name="checkmark-circle" size={18} color={theme.primary} />
-          ) : null}
+          <View style={styles.ratingRow}>
+            <Ionicons name="star" size={13} color={theme.accent} />
+            <Text style={[styles.ratingText, { color: theme.text }]}>{ratingText}</Text>
+            {pg.verified ? (
+              <Ionicons name="checkmark-circle" size={16} color={theme.primary} />
+            ) : null}
+          </View>
         </View>
 
         <View style={styles.locationRow}>
@@ -288,6 +305,15 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
     flex: 1,
+  },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  ratingText: {
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   locationRow: {
     flexDirection: 'row',

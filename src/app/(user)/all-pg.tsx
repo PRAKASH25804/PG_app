@@ -128,6 +128,73 @@ export default function AllPgScreen() {
           ) : null}
         </View>
 
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginTop: 10 }}
+        >
+          {[
+            {
+              label: 'All Hostels',
+              active:
+                genderFilter === 'All' &&
+                roomFilter === 'All' &&
+                foodFilter === 'All' &&
+                !maxRent,
+              onPress: resetFilters,
+            },
+            {
+              label: 'Under Rs. 9k',
+              active: maxRent === '9000',
+              onPress: () => setMaxRent((v) => (v === '9000' ? '' : '9000')),
+            },
+            {
+              label: 'AC Rooms',
+              active: roomFilter === 'AC',
+              onPress: () => setRoomFilter((v) => (v === 'AC' ? 'All' : 'AC')),
+            },
+            {
+              label: 'With Food',
+              active: foodFilter === 'With food',
+              onPress: () =>
+                setFoodFilter((v) => (v === 'With food' ? 'All' : 'With food')),
+            },
+            {
+              label: 'Girls',
+              active: genderFilter === 'Girls',
+              onPress: () =>
+                setGenderFilter((v) => (v === 'Girls' ? 'All' : 'Girls')),
+            },
+            {
+              label: 'Boys',
+              active: genderFilter === 'Boys',
+              onPress: () =>
+                setGenderFilter((v) => (v === 'Boys' ? 'All' : 'Boys')),
+            },
+          ].map((pill) => (
+            <TouchableOpacity
+              key={pill.label}
+              onPress={pill.onPress}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: pill.active ? theme.primary : theme.surfaceElevated,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: pill.active ? '#FFF' : theme.text,
+                  fontSize: 12,
+                  fontWeight: '700',
+                }}
+              >
+                {pill.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
         {showFilters ? (
           <View style={styles.filtersPanel}>
             <Text style={[styles.filterLabel, { color: theme.textSecondary }]}>Gender</Text>

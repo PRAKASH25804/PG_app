@@ -26,6 +26,7 @@ export default function UserHomeScreen() {
     theme,
     toggleTheme,
     currentUser,
+    pgs,
     activeLocation,
     locating,
     refreshGpsLocation,
@@ -118,6 +119,28 @@ export default function UserHomeScreen() {
         </LinearGradient>
 
         <View style={styles.body}>
+          <View style={styles.statsStrip}>
+            <View style={[styles.statPill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <Ionicons name="shield-checkmark" size={14} color={theme.primary} />
+              <Text style={[styles.statText, { color: theme.text }]}>
+                {pgs.filter((p) => p.verified).length} Verified PGs
+              </Text>
+            </View>
+            <View style={[styles.statPill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <Ionicons name="pricetag-outline" size={14} color={theme.accent} />
+              <Text style={[styles.statText, { color: theme.text }]}>
+                From Rs. {Math.min(...pgs.map((p) => p.rentMin)).toLocaleString('en-IN')}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => router.push('/(user)/all-pg')}
+              style={[styles.statPill, { backgroundColor: theme.primarySoft, borderColor: theme.border }]}
+            >
+              <Ionicons name="flash" size={14} color={theme.primary} />
+              <Text style={[styles.statText, { color: theme.primary }]}>Smart Match</Text>
+            </TouchableOpacity>
+          </View>
+
           <DailyQuoteCard onTestAlert={triggerQuoteNotificationNow} />
 
           <View style={styles.sectionHeader}>
@@ -376,6 +399,23 @@ const styles = StyleSheet.create({
   },
   changeLocText: { color: '#064733', fontSize: 12, fontWeight: '800' },
   body: { padding: 16 },
+  statsStrip: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  statPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  statText: { fontSize: 11.5, fontWeight: '700' },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

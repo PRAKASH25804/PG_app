@@ -3,6 +3,8 @@ import {
   Alert,
   Dimensions,
   Linking,
+  Modal,
+  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -43,6 +45,7 @@ export default function PgDetailsScreen() {
 
   const pg = useMemo(() => pgs.find((item) => item.id === id), [pgs, id]);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [lightboxVisible, setLightboxVisible] = useState(false);
   const [selectedSharing, setSelectedSharing] = useState<number>(2);
   const [includeOptionalMeals, setIncludeOptionalMeals] = useState(false);
   const [newRating, setNewRating] = useState(5);
@@ -115,14 +118,21 @@ export default function PgDetailsScreen() {
               setActivePhotoIndex(idx);
             }}
           >
-            {pg.photos.map((photo) => (
-              <Image
+            {pg.photos.map((photo, idx) => (
+              <Pressable
                 key={photo.id}
-                source={resolvePgPhotoSource(photo)}
-                style={{ width: SCREEN_WIDTH, height: 270 }}
-                contentFit="cover"
-                transition={200}
-              />
+                onPress={() => {
+                  setActivePhotoIndex(idx);
+                  setLightboxVisible(true);
+                }}
+              >
+                <Image
+                  source={resolvePgPhotoSource(photo)}
+                  style={{ width: SCREEN_WIDTH, height: 270 }}
+                  contentFit="cover"
+                  transition={200}
+                />
+              </Pressable>
             ))}
           </ScrollView>
 
@@ -429,6 +439,50 @@ export default function PgDetailsScreen() {
           </TouchableOpacity>
         </View>
       ) : null}
+
+      <Modal
+        visible={lightboxVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLightboxVisible(false)}
+      >
+        <View style={styles.lightboxBackdrop}>
+          <View style={styles.lightboxTopBar}>
+            <Text style={styles.lightboxCounter}>
+              {activePhotoIndex + 1} / {pg.photos.length}
+            </Text>
+            <TouchableOpacity
+              onPress={() => setLightboxVisible(false)}
+              style={styles.lightboxClose}
+            >
+              <Ionicons name="close" size={24} color="#FFF" />
+            </TouchableOpacity>
+          </View>
+          <Image
+            source={resolvePgPhotoSource(pg.photos[activePhotoIndex])}
+            style={styles.lightboxImage}
+            contentFit="contain"
+          />
+          <View style={styles.lightboxControls}>
+            <TouchableOpacity
+              onPress={() =>
+                setActivePhotoIndex((i) => (i - 1 + pg.photos.length) % pg.photos.length)
+              }
+              style={styles.lightboxNavBtn}
+            >
+              <Ionicons name="chevron-back" size={24} color="#FFF" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() =>
+                setActivePhotoIndex((i) => (i + 1) % pg.photos.length)
+              }
+              style={styles.lightboxNavBtn}
+            >
+              <Ionicons name="chevron-forward" size={24} color="#FFF" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -604,5 +658,41 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingVertical: 13,
     borderRadius: RADIUS.md,
+  },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.95)',
+    justifyContent: 'space-between',
+    paddingTop: 52,
+    paddingBottom: 38,
+  },
+  lightboxTopBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  lightboxCounter: { color: '#FFF', fontSize: 15, fontWeight: '700' },
+  lightboxClose: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxImage: { width: '100%', height: '72%' },
+  lightboxControls: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 24,
+  },
+  lightboxNavBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
