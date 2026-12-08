@@ -1,0 +1,608 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Alert,
+  Dimensions,
+  Linking,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
+import { PgMapView } from '../../components/PgMapView';
+import { useApp } from '../../context/AppContext';
+import { resolvePgPhotoSource } from '../../data/photoAssets';
+import {
+  computeMonthlyCostEstimate,
+  computeSmartMatch,
+} from '../../services/matchEngine';
+import { RADIUS } from '../../theme/tokens';
+import { formatIndianCurrency, formatRentRange } from '../../utils/validation';
+
+const SCREEN_WIDTH = Dimensions.get('window').width;
+
+export default function PgDetailsScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const {
+    theme,
+    pgs,
+    currentUser,
+    userFavourites,
+    toggleFavourite,
+    compareIds,
+    toggleCompare,
+    reviews,
+    addReview,
+  } = useApp();
+
+  const pg = useMemo(() => pgs.find((item) => item.id === id), [pgs, id]);
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [selectedSharing, setSelectedSharing] = useState<number>(2);
+  const [includeOptionalMeals, setIncludeOptionalMeals] = useState(false);
+  const [newRating, setNewRating] = useState(5);
+  const [newComment, setNewComment] = useState('');
+
+  const pgReviews = useMemo(
+    () => reviews.filter((r) => r.pgId === pg?.id),
+    [reviews, pg?.id]
+  );
+
+  const avgRating = useMemo(() => {
+    if (pgReviews.length === 0) return 4.7;
+    const sum = pgReviews.reduce((acc, r) => acc + r.rating, 0);
+    return Math.round((sum / pgReviews.length) * 10) / 10;
+  }, [pgReviews]);
+
+  if (!pg) {
+    return (
+      <View style={[styles.centerEmpty, { backgroundColor: theme.bg }]}>
+        <Text style={{ color: theme.text, fontSize: 16, fontWeight: '700' }}>
+          PG Hostel not found.
+        </Text>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={[styles.backPill, { backgroundColor: theme.primary }]}
+        >
+          <Text style={{ color: '#FFF', fontWeight: '700' }}>Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const isFavourite = userFavourites.includes(pg.id);
+  const isCompared = compareIds.includes(pg.id);
+  const match = computeSmartMatch(pg, currentUser);
+  const effectiveSharing = pg.sharing.includes(selectedSharing as 1 | 2 | 3 | 4)
+    ? selectedSharing
+    : pg.sharing[0] ?? 2;
+  const cost = computeMonthlyCostEstimate(pg, effectiveSharing, includeOptionalMeals);
+
+  const handleShare = async () => {
+    await Share.share({
+      message: `Check out ${pg.name} in ${pg.area}, ${pg.city}! Rent: ${formatRentRange(
+        pg.rentMin,
+        pg.rentMax
+      )} | ${pg.roomType} | ${pg.food}. Contact: +91 ${pg.contact} (via PGI PG App)`,
+    });
+  };
+
+  const handleReviewSubmit = async () => {
+    if (!newComment.trim()) {
+      Alert.alert('Review', 'Please write a short comment first.');
+      return;
+    }
+    await addReview(pg.id, newRating, newComment);
+    setNewComment('');
+    Alert.alert('Thank you!', 'Your verified review has been added.');
+  };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: theme.bg }]}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.galleryContainer}>
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={(e) => {
+              const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+              setActivePhotoIndex(idx);
+            }}
+          >
+            {pg.photos.map((photo) => (
+              <Image
+                key={photo.id}
+                source={resolvePgPhotoSource(photo)}
+                style={{ width: SCREEN_WIDTH, height: 270 }}
+                contentFit="cover"
+                transition={200}
+              />
+            ))}
+          </ScrollView>
+
+          <TouchableOpacity onPress={() => router.back()} style={styles.navBackBtn}>
+            <Ionicons name="arrow-back" size={22} color="#FFF" />
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={handleShare} style={styles.navShareBtn}>
+            <Ionicons name="share-social-outline" size={20} color="#FFF" />
+          </TouchableOpacity>
+
+          <View style={styles.dotsRow}>
+            {pg.photos.map((p, i) => (
+              <View
+                key={p.id}
+                style={[
+                  styles.dot,
+                  {
+                    backgroundColor:
+                      i === activePhotoIndex ? '#FFF' : 'rgba(255,255,255,0.45)',
+                    width: i === activePhotoIndex ? 18 : 7,
+                  },
+                ]}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.body}>
+          <View style={styles.badgeRow}>
+            <View style={[styles.pill, { backgroundColor: theme.primarySoft }]}>
+              <Text style={[styles.pillText, { color: theme.primary }]}>{pg.gender}</Text>
+            </View>
+            <View style={[styles.pill, { backgroundColor: theme.accentSoft }]}>
+              <Ionicons name="star" size={12} color={theme.accent} />
+              <Text style={[styles.pillText, { color: theme.accent }]}>
+                {avgRating} ({pgReviews.length || 1})
+              </Text>
+            </View>
+            <View style={[styles.pill, { backgroundColor: theme.surfaceElevated }]}>
+              <Ionicons name="flash" size={12} color={theme.primary} />
+              <Text style={[styles.pillText, { color: theme.primary }]}>
+                {match.score}% {match.label}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={[styles.title, { color: theme.text }]}>{pg.name}</Text>
+          <View style={styles.addressRow}>
+            <Ionicons name="location" size={16} color={theme.primary} />
+            <Text style={[styles.address, { color: theme.textSecondary }]}>{pg.address}</Text>
+          </View>
+
+          <View style={[styles.rentCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rentLabel, { color: theme.textSecondary }]}>Monthly Rent Range</Text>
+              <Text style={[styles.rentValue, { color: theme.primary }]}>
+                {formatRentRange(pg.rentMin, pg.rentMax)}
+              </Text>
+              <TouchableOpacity
+                onPress={() => Linking.openURL(`mailto:${pg.email}`)}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}
+              >
+                <Ionicons name="mail-outline" size={13} color={theme.textSecondary} />
+                <Text style={{ color: theme.textSecondary, fontSize: 12 }} numberOfLines={1}>
+                  {pg.email}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              onPress={() => Linking.openURL(`tel:${pg.contact}`)}
+              style={[styles.callBtn, { backgroundColor: theme.primary }]}
+            >
+              <Ionicons name="call" size={16} color="#FFF" />
+              <Text style={styles.callText}>+91 {pg.contact}</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Hostel Specifications</Text>
+            <View style={styles.specGrid}>
+              <View style={[styles.specItem, { backgroundColor: theme.surfaceElevated }]}>
+                <Text style={[styles.specLabel, { color: theme.textSecondary }]}>Room Type</Text>
+                <Text style={[styles.specVal, { color: theme.text }]}>{pg.roomType}</Text>
+              </View>
+              <View style={[styles.specItem, { backgroundColor: theme.surfaceElevated }]}>
+                <Text style={[styles.specLabel, { color: theme.textSecondary }]}>Food</Text>
+                <Text style={[styles.specVal, { color: theme.text }]}>{pg.food}</Text>
+              </View>
+              <View style={[styles.specItem, { backgroundColor: theme.surfaceElevated }]}>
+                <Text style={[styles.specLabel, { color: theme.textSecondary }]}>Sharing</Text>
+                <Text style={[styles.specVal, { color: theme.text }]}>
+                  {pg.sharing.join(', ')} Sharing
+                </Text>
+              </View>
+              <View style={[styles.specItem, { backgroundColor: theme.surfaceElevated }]}>
+                <Text style={[styles.specLabel, { color: theme.textSecondary }]}>Gender</Text>
+                <Text style={[styles.specVal, { color: theme.text }]}>{pg.gender}</Text>
+              </View>
+            </View>
+
+            <Text style={[styles.subHeading, { color: theme.text }]}>Amenities & Features</Text>
+            <View style={styles.featuresWrap}>
+              {pg.features.map((feat) => (
+                <View
+                  key={feat}
+                  style={[styles.featureChip, { backgroundColor: theme.bg, borderColor: theme.border }]}
+                >
+                  <Ionicons name="checkmark-circle" size={14} color={theme.primary} />
+                  <Text style={[styles.featureText, { color: theme.text }]}>{feat}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={styles.estimatorHeader}>
+              <Ionicons name="calculator-outline" size={19} color={theme.primary} />
+              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>
+                Smart Monthly Cost Estimator
+              </Text>
+            </View>
+            <Text style={[styles.estimatorHint, { color: theme.textSecondary }]}>
+              {match.reasons.join(' • ')}
+            </Text>
+
+            <View style={styles.sharingTabs}>
+              {pg.sharing.map((s) => (
+                <TouchableOpacity
+                  key={s}
+                  onPress={() => setSelectedSharing(s)}
+                  style={[
+                    styles.sharePill,
+                    {
+                      backgroundColor:
+                        effectiveSharing === s ? theme.primary : theme.surfaceElevated,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: effectiveSharing === s ? '#FFF' : theme.text, fontWeight: '700', fontSize: 12.5 }}>
+                    {s} Sharing
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {pg.food === 'Without food' ? (
+              <View style={styles.mealToggleRow}>
+                <Text style={{ color: theme.text, fontSize: 13, fontWeight: '600' }}>
+                  Include Tiffin / Meal Plan (~Rs. 3,200)
+                </Text>
+                <Switch value={includeOptionalMeals} onValueChange={setIncludeOptionalMeals} />
+              </View>
+            ) : null}
+
+            <View style={[styles.costBreakdown, { backgroundColor: theme.surfaceElevated }]}>
+              <View style={styles.costLine}>
+                <Text style={{ color: theme.textSecondary }}>Estimated Base Rent</Text>
+                <Text style={{ color: theme.text, fontWeight: '700' }}>
+                  {formatIndianCurrency(cost.baseRent)}
+                </Text>
+              </View>
+              <View style={styles.costLine}>
+                <Text style={{ color: theme.textSecondary }}>Utilities & Maintenance</Text>
+                <Text style={{ color: theme.text, fontWeight: '700' }}>
+                  {formatIndianCurrency(cost.utilitiesEstimate)}
+                </Text>
+              </View>
+              {cost.foodEstimate > 0 ? (
+                <View style={styles.costLine}>
+                  <Text style={{ color: theme.textSecondary }}>Optional Meal Plan</Text>
+                  <Text style={{ color: theme.text, fontWeight: '700' }}>
+                    {formatIndianCurrency(cost.foodEstimate)}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={[styles.costTotalRow, { borderTopColor: theme.border }]}>
+                <Text style={{ color: theme.text, fontWeight: '800' }}>Estimated Monthly Total</Text>
+                <Text style={{ color: theme.primary, fontWeight: '900', fontSize: 16 }}>
+                  {formatIndianCurrency(cost.totalMonthly)}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={styles.mapHead}>
+              <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 0 }]}>
+                Location & Map View
+              </Text>
+              <TouchableOpacity
+                onPress={() =>
+                  Linking.openURL(
+                    `https://www.google.com/maps/search/?api=1&query=${pg.latitude},${pg.longitude}`
+                  )
+                }
+              >
+                <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 12.5 }}>
+                  Open in Maps →
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <PgMapView
+              pgs={[pg]}
+              centerLat={pg.latitude}
+              centerLng={pg.longitude}
+              height={200}
+            />
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Resident Reviews ({pgReviews.length})
+            </Text>
+            {pgReviews.map((rev) => (
+              <View key={rev.id} style={[styles.reviewItem, { borderBottomColor: theme.border }]}>
+                <View style={styles.reviewTop}>
+                  <Text style={[styles.reviewAuthor, { color: theme.text }]}>
+                    {rev.authorAlias}
+                  </Text>
+                  <Text style={{ color: theme.accent, fontWeight: '800', fontSize: 12.5 }}>
+                    ★ {rev.rating.toFixed(1)}
+                  </Text>
+                </View>
+                <Text style={[styles.reviewBody, { color: theme.textSecondary }]}>
+                  {rev.comment}
+                </Text>
+              </View>
+            ))}
+
+            {currentUser ? (
+              <View style={styles.addReviewBox}>
+                <View style={styles.starRow}>
+                  <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>
+                    Rate this PG:
+                  </Text>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <TouchableOpacity key={star} onPress={() => setNewRating(star)}>
+                      <Ionicons
+                        name={star <= newRating ? 'star' : 'star-outline'}
+                        size={20}
+                        color={theme.accent}
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <View style={styles.reviewInputRow}>
+                  <TextInput
+                    value={newComment}
+                    onChangeText={setNewComment}
+                    placeholder="Share your visit or stay experience..."
+                    placeholderTextColor={theme.textMuted}
+                    style={[
+                      styles.reviewInput,
+                      { color: theme.text, borderColor: theme.border, backgroundColor: theme.bg },
+                    ]}
+                  />
+                  <TouchableOpacity
+                    onPress={handleReviewSubmit}
+                    style={[styles.postBtn, { backgroundColor: theme.primary }]}
+                  >
+                    <Text style={{ color: '#FFF', fontWeight: '700' }}>Post</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+          </View>
+        </View>
+      </ScrollView>
+
+      {currentUser ? (
+        <View style={[styles.bottomBar, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
+          <TouchableOpacity
+            onPress={() => toggleFavourite(pg.id)}
+            style={[
+              styles.bottomFavBtn,
+              {
+                backgroundColor: isFavourite ? theme.dangerSoft : theme.surfaceElevated,
+                borderColor: isFavourite ? theme.danger : theme.border,
+              },
+            ]}
+          >
+            <Ionicons
+              name={isFavourite ? 'heart' : 'heart-outline'}
+              size={20}
+              color={isFavourite ? theme.danger : theme.text}
+            />
+            <Text style={{ color: isFavourite ? theme.danger : theme.text, fontWeight: '700' }}>
+              {isFavourite ? 'Favourited' : 'Favourite'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => toggleCompare(pg.id)}
+            style={[
+              styles.bottomCompareBtn,
+              { backgroundColor: isCompared ? theme.primaryDark : theme.primary },
+            ]}
+          >
+            <Ionicons name="git-compare-outline" size={19} color="#FFF" />
+            <Text style={{ color: '#FFF', fontWeight: '800' }}>
+              {isCompared ? 'Added to Compare' : 'Compare PG'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  scrollContent: { paddingBottom: 92 },
+  centerEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  backPill: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: RADIUS.pill },
+  galleryContainer: { position: 'relative', height: 270 },
+  navBackBtn: {
+    position: 'absolute',
+    top: 46,
+    left: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.48)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navShareBtn: {
+    position: 'absolute',
+    top: 46,
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.48)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dotsRow: {
+    position: 'absolute',
+    bottom: 12,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  dot: { height: 7, borderRadius: 4 },
+  body: { padding: 16 },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+  },
+  pillText: { fontSize: 11.5, fontWeight: '800' },
+  title: { fontSize: 22, fontWeight: '900' },
+  addressRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 6 },
+  address: { fontSize: 13.5, flex: 1, lineHeight: 19 },
+  rentCard: {
+    marginTop: 14,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: 15,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  rentLabel: { fontSize: 11.5, fontWeight: '700' },
+  rentValue: { fontSize: 17.5, fontWeight: '900', marginTop: 2 },
+  callBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: RADIUS.pill,
+  },
+  callText: { color: '#FFF', fontWeight: '800', fontSize: 12.5 },
+  sectionCard: {
+    marginTop: 14,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: 15,
+  },
+  sectionTitle: { fontSize: 16, fontWeight: '800', marginBottom: 10 },
+  specGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  specItem: {
+    width: '48.5%',
+    padding: 11,
+    borderRadius: RADIUS.md,
+  },
+  specLabel: { fontSize: 11, fontWeight: '600' },
+  specVal: { fontSize: 14, fontWeight: '800', marginTop: 2 },
+  subHeading: { fontSize: 14, fontWeight: '800', marginTop: 14, marginBottom: 8 },
+  featuresWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  featureChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  featureText: { fontSize: 12.5, fontWeight: '600' },
+  estimatorHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 4 },
+  estimatorHint: { fontSize: 12, marginBottom: 10 },
+  sharingTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  sharePill: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: RADIUS.pill },
+  mealToggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  costBreakdown: { borderRadius: RADIUS.md, padding: 12, gap: 6 },
+  costLine: { flexDirection: 'row', justifyContent: 'space-between' },
+  costTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    paddingTop: 8,
+    marginTop: 4,
+  },
+  mapHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  reviewItem: { paddingVertical: 10, borderBottomWidth: 1 },
+  reviewTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  reviewAuthor: { fontSize: 13, fontWeight: '700' },
+  reviewBody: { fontSize: 13, lineHeight: 18 },
+  addReviewBox: { marginTop: 12 },
+  starRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  reviewInputRow: { flexDirection: 'row', gap: 8 },
+  reviewInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13.5,
+  },
+  postBtn: { paddingHorizontal: 16, justifyContent: 'center', borderRadius: RADIUS.md },
+  bottomBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+  },
+  bottomFavBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 13,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+  },
+  bottomCompareBtn: {
+    flex: 1.4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 13,
+    borderRadius: RADIUS.md,
+  },
+});
