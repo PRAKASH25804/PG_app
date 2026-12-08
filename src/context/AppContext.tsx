@@ -16,9 +16,11 @@ import {
 import {
   bootstrapDatabase,
   countPgFavouritesAnonymously,
+  loadChats,
   loadEnquiries,
   loadRoommates,
   loadSecureSession,
+  saveChats,
   saveEnquiries,
   saveFavourites,
   saveNotifications,
@@ -35,6 +37,7 @@ import { syncHomeScreenWidget } from '../services/widgetBridge';
 import { DARK_THEME, LIGHT_THEME, ThemePalette } from '../theme/tokens';
 import {
   AppNotificationItem,
+  ChatMessage,
   DailyQuote,
   EmployeeDetails,
   FoodOption,
@@ -141,12 +144,12 @@ interface AppContextValue {
     updates: Partial<
       Pick<
         UserAccount,
-        'name' | 'dob' | 'address' | 'phone' | 'gender' | 'occupation' | 'studyingDetails' | 'employeeDetails'
+        'name' | 'dob' | 'address' | 'phone' | 'gender' | 'occupation' | 'studyingDetails' | 'employeeDetails' | 'avatar'
       >
     >
   ) => Promise<void>;
   updateOwnerProfile: (
-    updates: Partial<Pick<OwnerAccount, 'ownerName' | 'phone'>>
+    updates: Partial<Pick<OwnerAccount, 'ownerName' | 'phone' | 'avatar'>>
   ) => Promise<void>;
   toggleFavourite: (pgId: string) => Promise<void>;
   toggleCompare: (pgId: string) => void;
@@ -173,6 +176,8 @@ interface AppContextValue {
     sharingChoice: number,
     note: string
   ) => Promise<void>;
+  chatMessages: ChatMessage[];
+  sendPgMessage: (pg: PgHostel, text: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -194,6 +199,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [locating, setLocating] = useState(false);
   const [roommates, setRoommates] = useState<RoommateProfile[]>([]);
   const [enquiries, setEnquiries] = useState<VisitEnquiry[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   const dailyQuote = useMemo(() => getDailyQuoteForDate(new Date()), []);
   const theme = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
@@ -221,11 +227,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [db, session, savedRoommates, savedEnquiries] = await Promise.all([
+      const [db, session, savedRoommates, savedEnquiries, savedChats] = await Promise.all([
         bootstrapDatabase(),
         loadSecureSession(),
         loadRoommates(),
         loadEnquiries(),
+        loadChats(),
       ]);
       if (!mounted) return;
 
@@ -238,6 +245,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setThemeMode(db.themeMode);
       setRoommates(savedRoommates);
       setEnquiries(savedEnquiries);
+      setChatMessages(savedChats);
 
       if (session) {
         const validUser =
@@ -491,7 +499,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updates: Partial<
         Pick<
           UserAccount,
-          'name' | 'dob' | 'address' | 'phone' | 'gender' | 'occupation' | 'studyingDetails' | 'employeeDetails'
+          'name' | 'dob' | 'address' | 'phone' | 'gender' | 'occupation' | 'studyingDetails' | 'employeeDetails' | 'avatar'
         >
       >
     ) => {
@@ -506,7 +514,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateOwnerProfile = useCallback(
-    async (updates: Partial<Pick<OwnerAccount, 'ownerName' | 'phone'>>) => {
+    async (updates: Partial<Pick<OwnerAccount, 'ownerName' | 'phone' | 'avatar'>>) => {
       if (!currentOwner) return;
       const nextOwners = owners.map((o) =>
         o.id === currentOwner.id ? { ...o, ...updates } : o
@@ -697,6 +705,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [currentUser, enquiries]
   );
 
+  const sendPgMessage = useCallback(
+    async (pg: PgHostel, text: string) => {
+      const cleaned = text.trim();
+      if (!cleaned) return;
+      hapticTap();
+
+      const senderRole: UserRole = currentOwner ? 'owner' : 'user';
+      const senderName = currentOwner
+        ? currentOwner.ownerName
+        : currentUser?.name.split(' ')[0] ?? 'Resident';
+
+      const msg: ChatMessage = {
+        id: generateId('msg'),
+        pgId: pg.id,
+        senderRole,
+        senderName,
+        text: cleaned,
+        createdAt: new Date().toISOString(),
+      };
+
+      const updated = [...chatMessages, msg];
+
+      if (senderRole === 'user') {
+        const lower = cleaned.toLowerCase();
+        let replyText = `Thanks for reaching out to ${pg.name}! Rent is Rs. ${pg.rentMin.toLocaleString(
+          'en-IN'
+        )} - Rs. ${pg.rentMax.toLocaleString('en-IN')} (${pg.sharing.join(
+          ', '
+        )} sharing, ${pg.roomType}, ${pg.food}). Feel free to call +91 ${pg.contact} or book a visit anytime.`;
+
+        if (lower.includes('visit') || lower.includes('see') || lower.includes('tour')) {
+          replyText = `You are welcome to visit ${pg.name} at ${pg.address} between 10 AM and 7 PM. Call +91 ${pg.contact} when you arrive!`;
+        } else if (lower.includes('food') || lower.includes('meal')) {
+          replyText = `${pg.name} is listed as "${pg.food}". Amenities include ${pg.features
+            .slice(0, 4)
+            .join(', ')}.`;
+        } else if (lower.includes('deposit') || lower.includes('advance')) {
+          replyText = `Standard security deposit is ${pg.depositMonths ?? 1} month rent, refundable upon move-out.`;
+        }
+
+        const autoReply: ChatMessage = {
+          id: generateId('msg_reply'),
+          pgId: pg.id,
+          senderRole: 'owner',
+          senderName: `${pg.name} Owner`,
+          text: replyText,
+          createdAt: new Date(Date.now() + 300).toISOString(),
+        };
+        const withReply = [...updated, autoReply];
+        setChatMessages(withReply);
+        await saveChats(withReply);
+      } else {
+        setChatMessages(updated);
+        await saveChats(updated);
+      }
+    },
+    [chatMessages, currentOwner, currentUser]
+  );
+
   const getNearbyPgsForLocation = useCallback(
     (location: GeoPoint = activeLocation): { pg: PgHostel; distanceKm: number }[] => {
       const areaLower = location.area.trim().toLowerCase();
@@ -784,6 +851,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       connectRoommate,
       enquiries,
       submitVisitEnquiry,
+      chatMessages,
+      sendPgMessage,
     }),
     [
       ready,
@@ -826,6 +895,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       connectRoommate,
       enquiries,
       submitVisitEnquiry,
+      chatMessages,
+      sendPgMessage,
     ]
   );
 

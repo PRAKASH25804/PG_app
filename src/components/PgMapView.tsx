@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { hapticSelect, hapticTap } from '../services/haptics';
@@ -48,8 +48,8 @@ export function PgMapView({
     const baseLat = lats.length ? lats.reduce((a, b) => a + b, 0) / lats.length : 12.98;
     const baseLng = lngs.length ? lngs.reduce((a, b) => a + b, 0) / lngs.length : 80.2;
 
-    const maxLatDiff = Math.max(0.04, ...lats.map((v) => Math.abs(v - baseLat) * 1.45));
-    const maxLngDiff = Math.max(0.04, ...lngs.map((v) => Math.abs(v - baseLng) * 1.45));
+    const maxLatDiff = Math.max(0.038, ...lats.map((v) => Math.abs(v - baseLat) * 1.45));
+    const maxLngDiff = Math.max(0.038, ...lngs.map((v) => Math.abs(v - baseLng) * 1.45));
     const span = Math.max(maxLatDiff, maxLngDiff) / zoom;
 
     return {
@@ -96,101 +96,159 @@ export function PgMapView({
     Linking.openURL(url).catch(() => undefined);
   };
 
-  const mapBg = theme.mode === 'dark' ? '#0F221C' : '#E7F2EC';
-  const gridStroke = theme.mode === 'dark' ? '#1B3A2F' : '#CEE3D7';
-  const roadStroke = theme.mode === 'dark' ? '#254C3E' : '#FFFFFF';
-  const waterFill = theme.mode === 'dark' ? '#0C2D36' : '#CFEBF7';
-  const labelFill = theme.mode === 'dark' ? '#6D9587' : '#587A6D';
+  const isDark = theme.mode === 'dark';
+  const landBg = isDark ? '#111D19' : '#F3F4EF';
+  const blockFill = isDark ? '#172721' : '#E7EAE3';
+  const parkFill = isDark ? '#163829' : '#D4EDD9';
+  const waterFill = isDark ? '#0E2E3B' : '#BDE3F2';
+  const mainRoad = isDark ? '#29483D' : '#FFFFFF';
+  const highwayCasing = isDark ? '#1D372E' : '#F8DCA5';
+  const secondaryStreet = isDark ? '#1D332B' : '#FAFAF7';
+  const labelFill = isDark ? '#7EA698' : '#73827C';
 
+  const w = containerWidth;
+  const h = height;
   const centerPoint = project(centerLat || bounds.centerLat, centerLng || bounds.centerLng);
 
   return (
     <View
       onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
-      style={[styles.container, { height, borderColor: theme.border, backgroundColor: mapBg }]}
+      style={[styles.container, { height, borderColor: theme.border, backgroundColor: landBg }]}
     >
       <View style={StyleSheet.absoluteFill} onTouchEnd={handleMapTap}>
-        <Svg width={containerWidth} height={height}>
-          <Rect x={0} y={0} width={containerWidth} height={height} fill={mapBg} />
+        <Svg width={w} height={h}>
+          {/* Base city terrain */}
+          <Rect x={0} y={0} width={w} height={h} fill={landBg} />
 
-          {/* Coastal Bay strip along eastern edge */}
-          <Path
-            d={`M ${containerWidth * 0.87} 0 Q ${containerWidth * 0.83} ${height * 0.5} ${
-              containerWidth * 0.88
-            } ${height} L ${containerWidth} ${height} L ${containerWidth} 0 Z`}
-            fill={waterFill}
+          {/* Urban neighborhood blocks */}
+          <Polygon
+            points={`${w * 0.06},${h * 0.14} ${w * 0.34},${h * 0.11} ${w * 0.38},${h * 0.38} ${w * 0.08},${h * 0.42}`}
+            fill={blockFill}
+          />
+          <Polygon
+            points={`${w * 0.42},${h * 0.08} ${w * 0.78},${h * 0.12} ${w * 0.74},${h * 0.41} ${w * 0.44},${h * 0.37}`}
+            fill={blockFill}
+          />
+          <Polygon
+            points={`${w * 0.12},${h * 0.52} ${w * 0.48},${h * 0.49} ${w * 0.51},${h * 0.84} ${w * 0.14},${h * 0.88}`}
+            fill={blockFill}
+          />
+          <Polygon
+            points={`${w * 0.54},${h * 0.54} ${w * 0.81},${h * 0.48} ${w * 0.83},${h * 0.82} ${w * 0.56},${h * 0.86}`}
+            fill={blockFill}
           />
 
-          {/* Urban grid lines */}
-          {[0.2, 0.4, 0.6, 0.8].map((r) => (
-            <React.Fragment key={`g-${r}`}>
-              <Line
-                x1={0}
-                y1={height * r}
-                x2={containerWidth}
-                y2={height * r}
-                stroke={gridStroke}
-                strokeWidth={1}
-              />
-              <Line
-                x1={containerWidth * r}
-                y1={0}
-                x2={containerWidth * r}
-                y2={height}
-                stroke={gridStroke}
-                strokeWidth={1}
-              />
-            </React.Fragment>
-          ))}
-
-          {/* Arterial corridors */}
+          {/* Green parks & campus zones (Guindy National Park / Adyar Greenery) */}
           <Path
-            d={`M 0 ${height * 0.72} Q ${containerWidth * 0.42} ${height * 0.45} ${
-              containerWidth * 0.85
-            } ${height * 0.16}`}
-            stroke={roadStroke}
-            strokeWidth={5}
+            d={`M ${w * 0.36} ${h * 0.25} Q ${w * 0.52} ${h * 0.18} ${w * 0.62} ${h * 0.31} Q ${w * 0.58} ${h * 0.44} ${w * 0.40} ${h * 0.40} Z`}
+            fill={parkFill}
+          />
+          <Path
+            d={`M ${w * 0.05} ${h * 0.66} Q ${w * 0.20} ${h * 0.59} ${w * 0.24} ${h * 0.75} Q ${w * 0.14} ${h * 0.85} ${w * 0.05} ${h * 0.79} Z`}
+            fill={parkFill}
+          />
+
+          {/* Curved Bay coastline & Adyar river */}
+          <Path
+            d={`M ${w * 0.88} 0 C ${w * 0.84} ${h * 0.35}, ${w * 0.91} ${h * 0.65}, ${w * 0.86} ${h} L ${w} ${h} L ${w} 0 Z`}
+            fill={waterFill}
+          />
+          <Path
+            d={`M 0 ${h * 0.56} C ${w * 0.28} ${h * 0.53}, ${w * 0.55} ${h * 0.62}, ${w * 0.88} ${h * 0.46}`}
+            stroke={waterFill}
+            strokeWidth={7}
+            fill="none"
+          />
+
+          {/* Secondary curved neighborhood streets */}
+          <Path
+            d={`M ${w * 0.1} 0 Q ${w * 0.22} ${h * 0.45} ${w * 0.16} ${h}`}
+            stroke={secondaryStreet}
+            strokeWidth={3}
             fill="none"
           />
           <Path
-            d={`M ${containerWidth * 0.18} 0 Q ${containerWidth * 0.48} ${height * 0.52} ${
-              containerWidth * 0.72
-            } ${height}`}
-            stroke={roadStroke}
+            d={`M ${w * 0.66} 0 Q ${w * 0.58} ${h * 0.5} ${w * 0.71} ${h}`}
+            stroke={secondaryStreet}
+            strokeWidth={3}
+            fill="none"
+          />
+          <Path
+            d={`M 0 ${h * 0.28} Q ${w * 0.45} ${h * 0.22} ${w * 0.86} ${h * 0.32}`}
+            stroke={secondaryStreet}
+            strokeWidth={3}
+            fill="none"
+          />
+
+          {/* Primary Highway / Arterial Corridor (casing + inner road) */}
+          <Path
+            d={`M 0 ${h * 0.78} C ${w * 0.32} ${h * 0.62}, ${w * 0.55} ${h * 0.36}, ${w * 0.86} ${h * 0.14}`}
+            stroke={highwayCasing}
+            strokeWidth={8}
+            fill="none"
+          />
+          <Path
+            d={`M 0 ${h * 0.78} C ${w * 0.32} ${h * 0.62}, ${w * 0.55} ${h * 0.36}, ${w * 0.86} ${h * 0.14}`}
+            stroke={mainRoad}
+            strokeWidth={4.5}
+            fill="none"
+          />
+          <Path
+            d={`M ${w * 0.28} 0 C ${w * 0.38} ${h * 0.35}, ${w * 0.46} ${h * 0.68}, ${w * 0.56} ${h}`}
+            stroke={highwayCasing}
+            strokeWidth={7}
+            fill="none"
+          />
+          <Path
+            d={`M ${w * 0.28} 0 C ${w * 0.38} ${h * 0.35}, ${w * 0.46} ${h * 0.68}, ${w * 0.56} ${h}`}
+            stroke={mainRoad}
             strokeWidth={4}
             fill="none"
           />
 
-          {/* Radar proximity rings around selected/center point */}
-          <Circle
-            cx={centerPoint.x}
-            cy={centerPoint.y}
-            r={Math.min(containerWidth, height) * 0.28}
-            stroke={theme.primary}
-            strokeOpacity={0.22}
-            strokeDasharray="5 4"
-            fill={theme.primary}
-            fillOpacity={0.05}
-          />
-          <Circle
-            cx={centerPoint.x}
-            cy={centerPoint.y}
-            r={6}
-            fill={interactivePicker ? theme.danger : theme.primary}
-            stroke="#FFFFFF"
-            strokeWidth={2}
-          />
-
-          <SvgText
-            x={12}
-            y={20}
-            fill={labelFill}
-            fontSize={10}
-            fontWeight="bold"
-          >
-            {interactivePicker ? 'TAP ANYWHERE TO SET PG PIN' : 'INTERACTIVE VECTOR MAP'}
+          {/* Subtle district watermark labels */}
+          <SvgText x={w * 0.14} y={h * 0.22} fill={labelFill} fontSize={9.5} fontWeight="600">
+            ANNA NAGAR
           </SvgText>
+          <SvgText x={w * 0.46} y={h * 0.34} fill={labelFill} fontSize={9.5} fontWeight="600">
+            GUINDY
+          </SvgText>
+          <SvgText x={w * 0.63} y={h * 0.63} fill={labelFill} fontSize={9.5} fontWeight="600">
+            OMR
+          </SvgText>
+          <SvgText x={w * 0.18} y={h * 0.82} fill={labelFill} fontSize={9.5} fontWeight="600">
+            PALLAVARAM
+          </SvgText>
+
+          {/* Proximity radius pulse around target */}
+          <Circle
+            cx={centerPoint.x}
+            cy={centerPoint.y}
+            r={Math.min(w, h) * 0.24}
+            stroke={theme.primary}
+            strokeOpacity={0.28}
+            strokeDasharray="4 4"
+            fill={theme.primary}
+            fillOpacity={0.07}
+          />
+          <Circle
+            cx={centerPoint.x}
+            cy={centerPoint.y}
+            r={6.5}
+            fill={interactivePicker ? theme.danger : '#2563EB'}
+            stroke="#FFFFFF"
+            strokeWidth={2.5}
+          />
         </Svg>
+
+        {interactivePicker ? (
+          <View style={[styles.pickerHint, { backgroundColor: theme.surface }]}>
+            <Ionicons name="location" size={13} color={theme.danger} />
+            <Text style={[styles.pickerHintText, { color: theme.text }]}>
+              Tap anywhere on map to move PG pin
+            </Text>
+          </View>
+        ) : null}
 
         {/* Interactive Rent Pill Markers */}
         {pgs.map((pg) => {
@@ -207,15 +265,20 @@ export function PgMapView({
               style={[
                 styles.markerPill,
                 {
-                  left: Math.max(8, Math.min(containerWidth - 78, pt.x - 32)),
-                  top: Math.max(24, Math.min(height - 90, pt.y - 14)),
-                  backgroundColor: isFocused ? theme.primaryDark : theme.primary,
-                  borderColor: isFocused ? '#FDE68A' : '#FFFFFF',
-                  transform: [{ scale: isFocused ? 1.08 : 1 }],
+                  left: Math.max(8, Math.min(w - 78, pt.x - 30)),
+                  top: Math.max(18, Math.min(h - 90, pt.y - 15)),
+                  backgroundColor: isFocused ? theme.primaryDark : theme.surface,
+                  borderColor: isFocused ? '#FDE68A' : theme.primary,
+                  transform: [{ scale: isFocused ? 1.1 : 1 }],
                 },
               ]}
             >
-              <Text style={styles.markerText}>
+              <Text
+                style={[
+                  styles.markerText,
+                  { color: isFocused ? '#FFFFFF' : theme.primary },
+                ]}
+              >
                 ₹{(pg.rentMin / 1000).toFixed(1).replace('.0', '')}k
               </Text>
             </TouchableOpacity>
@@ -223,7 +286,7 @@ export function PgMapView({
         })}
       </View>
 
-      {/* Top-right Zoom & External Maps controls */}
+      {/* Top-right Zoom controls */}
       <View style={styles.controlsCol}>
         <TouchableOpacity
           onPress={() => {
@@ -302,22 +365,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     position: 'relative',
   },
+  pickerHint: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+    elevation: 2,
+  },
+  pickerHintText: { fontSize: 11, fontWeight: '700' },
   markerPill: {
     position: 'absolute',
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: RADIUS.pill,
-    borderWidth: 2,
-    elevation: 4,
+    borderWidth: 1.8,
+    elevation: 5,
     shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
+    shadowOpacity: 0.22,
+    shadowRadius: 5,
     shadowOffset: { width: 0, height: 2 },
   },
   markerText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
+    fontSize: 11.5,
+    fontWeight: '900',
   },
   controlsCol: {
     position: 'absolute',
@@ -332,7 +407,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 2,
+    elevation: 3,
   },
   miniCard: {
     position: 'absolute',
@@ -346,7 +421,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    elevation: 5,
+    elevation: 6,
     shadowColor: '#000',
     shadowOpacity: 0.16,
     shadowRadius: 8,

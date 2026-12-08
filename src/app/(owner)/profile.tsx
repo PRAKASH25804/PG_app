@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { AvatarPickerModal, UserAvatarBadge } from '../../components/AvatarPickerModal';
 import { DeveloperCreditCard } from '../../components/DeveloperCreditCard';
 import { useApp } from '../../context/AppContext';
 import { syncHomeScreenWidget } from '../../services/widgetBridge';
@@ -30,6 +31,7 @@ export default function OwnerProfileScreen() {
   } = useApp();
 
   const [editing, setEditing] = useState(false);
+  const [avatarModalVisible, setAvatarModalVisible] = useState(false);
   const [ownerName, setOwnerName] = useState(currentOwner?.ownerName ?? '');
   const [phone, setPhone] = useState(currentOwner?.phone ?? '');
 
@@ -64,9 +66,25 @@ export default function OwnerProfileScreen() {
   return (
     <ScrollView style={[styles.screen, { backgroundColor: theme.bg }]} contentContainerStyle={styles.content}>
       <View style={[styles.headerCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <View style={[styles.avatar, { backgroundColor: theme.primary }]}>
-          <Ionicons name="key" size={28} color="#FFF" />
-        </View>
+        <TouchableOpacity
+          onPress={() => setAvatarModalVisible(true)}
+          activeOpacity={0.85}
+          style={styles.avatarTapWrap}
+        >
+          <UserAvatarBadge
+            avatar={currentOwner.avatar}
+            initials={currentOwner.ownerName.slice(0, 2).toUpperCase()}
+            size={74}
+          />
+          <View style={[styles.cameraBadge, { backgroundColor: theme.primary }]}>
+            <Ionicons name="camera" size={14} color="#FFF" />
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => setAvatarModalVisible(true)}>
+          <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '700', marginBottom: 4 }}>
+            Change Photo / Avatar
+          </Text>
+        </TouchableOpacity>
         <Text style={[styles.name, { color: theme.text }]}>{currentOwner.ownerName}</Text>
         <Text style={[styles.email, { color: theme.textSecondary }]}>{currentOwner.email}</Text>
         <View style={[styles.pill, { backgroundColor: theme.primarySoft }]}>
@@ -160,6 +178,15 @@ export default function OwnerProfileScreen() {
         <Ionicons name="log-out-outline" size={20} color={theme.danger} />
         <Text style={[styles.logoutText, { color: theme.danger }]}>Logout</Text>
       </TouchableOpacity>
+
+      <AvatarPickerModal
+        visible={avatarModalVisible}
+        currentAvatar={currentOwner.avatar}
+        onSelect={async (avatar) => {
+          await updateOwnerProfile({ avatar });
+        }}
+        onClose={() => setAvatarModalVisible(false)}
+      />
     </ScrollView>
   );
 }
@@ -174,13 +201,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 14,
   },
-  avatar: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+  avatarTapWrap: {
+    position: 'relative',
+    marginBottom: 8,
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    borderWidth: 2,
+    borderColor: '#FFF',
   },
   name: { fontSize: 20, fontWeight: '800' },
   email: { fontSize: 13, marginTop: 2 },

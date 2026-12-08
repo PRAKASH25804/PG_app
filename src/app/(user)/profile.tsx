@@ -13,6 +13,7 @@ import {
 import { router } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
+import { AvatarPickerModal, UserAvatarBadge } from '../../components/AvatarPickerModal';
 import { DeveloperCreditCard } from '../../components/DeveloperCreditCard';
 import { useApp } from '../../context/AppContext';
 import { syncHomeScreenWidget } from '../../services/widgetBridge';
@@ -33,6 +34,7 @@ export default function UserProfileScreen() {
   } = useApp();
 
   const [editing, setEditing] = useState(false);
+  const [avatarModalVisible, setAvatarModalVisible] = useState(false);
   const [name, setName] = useState(currentUser?.name ?? '');
   const [dob, setDob] = useState(currentUser?.dob ?? '2002-05-15');
   const [showPicker, setShowPicker] = useState(false);
@@ -123,11 +125,25 @@ export default function UserProfileScreen() {
   return (
     <ScrollView style={[styles.screen, { backgroundColor: theme.bg }]} contentContainerStyle={styles.content}>
       <View style={[styles.headerCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <View style={[styles.avatar, { backgroundColor: theme.primary }]}>
-          <Text style={styles.avatarText}>
-            {currentUser.name.slice(0, 2).toUpperCase()}
+        <TouchableOpacity
+          onPress={() => setAvatarModalVisible(true)}
+          activeOpacity={0.85}
+          style={styles.avatarTapWrap}
+        >
+          <UserAvatarBadge
+            avatar={currentUser.avatar}
+            initials={currentUser.name.slice(0, 2).toUpperCase()}
+            size={74}
+          />
+          <View style={[styles.cameraBadge, { backgroundColor: theme.primary }]}>
+            <Ionicons name="camera" size={14} color="#FFF" />
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => setAvatarModalVisible(true)}>
+          <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '700', marginBottom: 4 }}>
+            Change Photo / Avatar
           </Text>
-        </View>
+        </TouchableOpacity>
         <Text style={[styles.userName, { color: theme.text }]}>{currentUser.name}</Text>
         <Text style={[styles.userEmail, { color: theme.textSecondary }]}>{currentUser.email}</Text>
         <View style={[styles.rolePill, { backgroundColor: theme.primarySoft }]}>
@@ -341,6 +357,15 @@ export default function UserProfileScreen() {
         <Ionicons name="log-out-outline" size={20} color={theme.danger} />
         <Text style={[styles.logoutText, { color: theme.danger }]}>Logout</Text>
       </TouchableOpacity>
+
+      <AvatarPickerModal
+        visible={avatarModalVisible}
+        currentAvatar={currentUser.avatar}
+        onSelect={async (avatar) => {
+          await updateUserProfile({ avatar });
+        }}
+        onClose={() => setAvatarModalVisible(false)}
+      />
     </ScrollView>
   );
 }
@@ -355,15 +380,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 14,
   },
-  avatar: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+  avatarTapWrap: {
+    position: 'relative',
+    marginBottom: 8,
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    borderWidth: 2,
+    borderColor: '#FFF',
   },
-  avatarText: { color: '#FFF', fontSize: 22, fontWeight: '800' },
   userName: { fontSize: 20, fontWeight: '800' },
   userEmail: { fontSize: 13, marginTop: 2 },
   rolePill: {

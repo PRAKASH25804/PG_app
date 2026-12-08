@@ -17,6 +17,11 @@ export interface EmployeeDetails {
   companyName: string;
 }
 
+export interface AvatarConfig {
+  uri?: string;
+  presetId?: string;
+}
+
 export interface UserAccount {
   id: string;
   role: 'user';
@@ -29,6 +34,7 @@ export interface UserAccount {
   occupation: OccupationType;
   studyingDetails?: StudyingDetails;
   employeeDetails?: EmployeeDetails;
+  avatar?: AvatarConfig;
   passwordHash: string;
   passwordSalt: string;
   createdAt: string;
@@ -40,6 +46,7 @@ export interface OwnerAccount {
   ownerName: string;
   email: string;
   phone: string;
+  avatar?: AvatarConfig;
   passwordHash: string;
   passwordSalt: string;
   createdAt: string;
@@ -145,5 +152,14 @@ export interface VisitEnquiry {
   preferredSlot: string;
   sharingChoice: number;
   note: string;
+  createdAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  pgId: string;
+  senderRole: UserRole;
+  senderName: string;
+  text: string;
   createdAt: string;
 }

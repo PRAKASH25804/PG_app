@@ -116,12 +116,13 @@ export default function FavouritesScreen() {
       >
         <View style={[styles.modalScreen, { backgroundColor: theme.bg }]}>
           <View style={[styles.modalTop, { backgroundColor: theme.surface, borderBottomColor: theme.border }]}>
+            <TouchableOpacity onPress={() => setCompareModalVisible(false)} hitSlop={8}>
+              <Ionicons name="arrow-back" size={24} color={theme.text} />
+            </TouchableOpacity>
             <Text style={[styles.modalTitle, { color: theme.text }]}>
               Side-by-Side PG Comparison
             </Text>
-            <TouchableOpacity onPress={() => setCompareModalVisible(false)}>
-              <Ionicons name="close" size={24} color={theme.text} />
-            </TouchableOpacity>
+            <View style={{ width: 24 }} />
           </View>
 
           <ScrollView horizontal contentContainerStyle={styles.matrixScroll}>

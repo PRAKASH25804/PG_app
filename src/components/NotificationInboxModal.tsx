@@ -29,7 +29,10 @@ export function NotificationInboxModal({
       <View style={styles.backdrop}>
         <View style={[styles.sheet, { backgroundColor: theme.surface }]}>
           <View style={[styles.header, { borderBottomColor: theme.border }]}>
-            <View>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={8}>
+              <Ionicons name="arrow-back" size={22} color={theme.text} />
+            </TouchableOpacity>
+            <View style={{ flex: 1, marginLeft: 8 }}>
               <Text style={[styles.title, { color: theme.text }]}>Notifications</Text>
               <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
                 Tap any New PG alert to view details
@@ -41,9 +44,6 @@ export function NotificationInboxModal({
                 style={[styles.markBtn, { backgroundColor: theme.surfaceElevated }]}
               >
                 <Text style={[styles.markBtnText, { color: theme.primary }]}>Mark read</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                <Ionicons name="close" size={22} color={theme.text} />
               </TouchableOpacity>
             </View>
           </View>

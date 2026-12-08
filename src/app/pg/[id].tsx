@@ -17,6 +17,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { OwnerChatModal } from '../../components/OwnerChatModal';
 import { PgMapView } from '../../components/PgMapView';
 import { RoommateFinderModal } from '../../components/RoommateFinderModal';
 import { useApp } from '../../context/AppContext';
@@ -52,6 +53,7 @@ export default function PgDetailsScreen() {
   const [lightboxVisible, setLightboxVisible] = useState(false);
   const [visitModalVisible, setVisitModalVisible] = useState(false);
   const [roommateModalVisible, setRoommateModalVisible] = useState(false);
+  const [chatModalVisible, setChatModalVisible] = useState(false);
   const [visitSlot, setVisitSlot] = useState('Tomorrow • 11:00 AM');
   const [visitNote, setVisitNote] = useState('');
   const [selectedSharing, setSelectedSharing] = useState<number>(2);
@@ -353,39 +355,50 @@ export default function PgDetailsScreen() {
 
           <View style={[styles.sectionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Quick Actions & Visit Booking
+              Quick Actions, Message & Visit
             </Text>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  hapticTap();
+                  setChatModalVisible(true);
+                }}
+                style={[styles.extraActionBtn, { backgroundColor: theme.primary }]}
+              >
+                <Ionicons name="chatbubbles-outline" size={16} color="#FFF" />
+                <Text style={styles.extraActionText}>Message Owner</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => {
                   hapticTap();
                   setVisitModalVisible(true);
                 }}
-                style={[styles.extraActionBtn, { backgroundColor: theme.primary }]}
-              >
-                <Ionicons name="calendar-outline" size={16} color="#FFF" />
-                <Text style={styles.extraActionText}>
-                  {enquiries.some((e) => e.pgId === pg.id)
-                    ? 'Visit Requested ✓'
-                    : 'Book Visit / Enquiry'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  hapticTap();
-                  setRoommateModalVisible(true);
-                }}
                 style={[
                   styles.extraActionBtn,
-                  { backgroundColor: theme.surfaceElevated, borderColor: theme.border, borderWidth: 1 },
+                  { backgroundColor: theme.surfaceElevated, borderColor: theme.primary, borderWidth: 1 },
                 ]}
               >
-                <Ionicons name="people-outline" size={16} color={theme.primary} />
+                <Ionicons name="calendar-outline" size={16} color={theme.primary} />
                 <Text style={[styles.extraActionText, { color: theme.primary }]}>
-                  Find Roommate
+                  {enquiries.some((e) => e.pgId === pg.id) ? 'Visit Requested ✓' : 'Book Visit'}
                 </Text>
               </TouchableOpacity>
             </View>
+            <TouchableOpacity
+              onPress={() => {
+                hapticTap();
+                setRoommateModalVisible(true);
+              }}
+              style={[
+                styles.extraActionBtn,
+                { backgroundColor: theme.surfaceElevated, borderColor: theme.border, borderWidth: 1 },
+              ]}
+            >
+              <Ionicons name="people-outline" size={16} color={theme.primary} />
+              <Text style={[styles.extraActionText, { color: theme.primary }]}>
+                Find Roommate for {pg.area}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           <View style={[styles.sectionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -499,15 +512,16 @@ export default function PgDetailsScreen() {
       >
         <View style={styles.lightboxBackdrop}>
           <View style={styles.lightboxTopBar}>
-            <Text style={styles.lightboxCounter}>
-              {activePhotoIndex + 1} / {pg.photos.length}
-            </Text>
             <TouchableOpacity
               onPress={() => setLightboxVisible(false)}
               style={styles.lightboxClose}
             >
-              <Ionicons name="close" size={24} color="#FFF" />
+              <Ionicons name="arrow-back" size={22} color="#FFF" />
             </TouchableOpacity>
+            <Text style={styles.lightboxCounter}>
+              {activePhotoIndex + 1} / {pg.photos.length}
+            </Text>
+            <View style={{ width: 40 }} />
           </View>
           <Image
             source={resolvePgPhotoSource(pg.photos[activePhotoIndex])}
@@ -544,12 +558,13 @@ export default function PgDetailsScreen() {
         <View style={styles.visitBackdrop}>
           <View style={[styles.visitSheet, { backgroundColor: theme.surface }]}>
             <View style={styles.visitHeader}>
+              <TouchableOpacity onPress={() => setVisitModalVisible(false)} hitSlop={8}>
+                <Ionicons name="arrow-back" size={23} color={theme.text} />
+              </TouchableOpacity>
               <Text style={[styles.visitTitle, { color: theme.text }]}>
                 Book PG Visit / Enquiry
               </Text>
-              <TouchableOpacity onPress={() => setVisitModalVisible(false)}>
-                <Ionicons name="close" size={23} color={theme.text} />
-              </TouchableOpacity>
+              <View style={{ width: 23 }} />
             </View>
             <Text style={[styles.visitSub, { color: theme.textSecondary }]}>
               Schedule a visit to {pg.name} ({effectiveSharing} Sharing)
@@ -620,6 +635,12 @@ export default function PgDetailsScreen() {
         visible={roommateModalVisible}
         initialArea={pg.area}
         onClose={() => setRoommateModalVisible(false)}
+      />
+
+      <OwnerChatModal
+        visible={chatModalVisible}
+        pg={pg}
+        onClose={() => setChatModalVisible(false)}
       />
     </View>
   );

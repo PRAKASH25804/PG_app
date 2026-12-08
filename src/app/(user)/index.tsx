@@ -277,10 +277,11 @@ export default function UserHomeScreen() {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalSheet, { backgroundColor: theme.surface }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>Change Location</Text>
-              <TouchableOpacity onPress={() => setLocationModalVisible(false)}>
-                <Ionicons name="close" size={24} color={theme.text} />
+              <TouchableOpacity onPress={() => setLocationModalVisible(false)} hitSlop={8}>
+                <Ionicons name="arrow-back" size={24} color={theme.text} />
               </TouchableOpacity>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>Change Location</Text>
+              <View style={{ width: 24 }} />
             </View>
 
             <View style={[styles.searchRow, { borderColor: theme.border, backgroundColor: theme.bg }]}>

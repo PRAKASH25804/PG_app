@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createSeedDatabase } from '../data/seedData';
 import {
   AppNotificationItem,
+  ChatMessage,
   OwnerAccount,
   PgHostel,
   PgReview,
@@ -23,6 +24,7 @@ const STORAGE_KEYS = {
   THEME: '@pgi_pgapp/theme_v1',
   ROOMMATES: '@pgi_pgapp/roommates_v1',
   ENQUIRIES: '@pgi_pgapp/enquiries_v1',
+  CHATS: '@pgi_pgapp/chats_v1',
 };
 
 export const INITIAL_ROOMMATES: RoommateProfile[] = [
@@ -206,6 +208,20 @@ export async function loadEnquiries(): Promise<VisitEnquiry[]> {
 
 export async function saveEnquiries(enquiries: VisitEnquiry[]): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.ENQUIRIES, JSON.stringify(enquiries));
+}
+
+export async function loadChats(): Promise<ChatMessage[]> {
+  const raw = await AsyncStorage.getItem(STORAGE_KEYS.CHATS);
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw) as ChatMessage[];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveChats(chats: ChatMessage[]): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.CHATS, JSON.stringify(chats));
 }
 
 export async function saveSecureSession(session: ActiveSession | null): Promise<void> {

@@ -200,12 +200,13 @@ function PgFormBody({
           { backgroundColor: theme.surface, borderBottomColor: theme.border },
         ]}
       >
+        <TouchableOpacity onPress={onClose} hitSlop={8}>
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
+        </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: theme.text }]}>
           {editingPg ? 'Edit PG Details' : 'Add New PG Hostel'}
         </Text>
-        <TouchableOpacity onPress={onClose}>
-          <Ionicons name="close" size={24} color={theme.text} />
-        </TouchableOpacity>
+        <View style={{ width: 24 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">

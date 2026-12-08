@@ -94,7 +94,10 @@ export function RoommateFinderModal({
             { backgroundColor: theme.surface, borderBottomColor: theme.border },
           ]}
         >
-          <View>
+          <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={8}>
+            <Ionicons name="arrow-back" size={23} color={theme.text} />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: theme.text }]}>Roommate Finder</Text>
             <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
               Smart lifestyle matching • Privacy protected
@@ -112,9 +115,6 @@ export function RoommateFinderModal({
               <Text style={styles.postToggleText}>
                 {showPostForm ? 'Cancel' : 'Post Request'}
               </Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={23} color={theme.text} />
             </TouchableOpacity>
           </View>
         </View>

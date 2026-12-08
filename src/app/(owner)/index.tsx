@@ -13,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { DailyQuoteCard } from '../../components/DailyQuoteCard';
 import { MorphingPgLogo } from '../../components/MorphingPgLogo';
+import { OwnerChatModal } from '../../components/OwnerChatModal';
 import { PgFormModal } from '../../components/PgFormModal';
 import { NewPgInput, useApp } from '../../context/AppContext';
 import { resolvePgPhotoSource } from '../../data/photoAssets';
@@ -34,6 +35,7 @@ export default function OwnerHomeScreen() {
 
   const [formVisible, setFormVisible] = useState(false);
   const [editingPg, setEditingPg] = useState<PgHostel | null>(null);
+  const [chatPg, setChatPg] = useState<PgHostel | null>(null);
 
   const ownerPgs = useMemo(
     () => (currentOwner ? pgs.filter((p) => p.ownerId === currentOwner.id) : []),
@@ -202,7 +204,15 @@ export default function OwnerHomeScreen() {
                         style={[styles.editBtn, { backgroundColor: theme.primary }]}
                       >
                         <Ionicons name="create-outline" size={16} color="#FFF" />
-                        <Text style={styles.editBtnText}>Edit PG Details</Text>
+                        <Text style={styles.editBtnText}>Edit PG</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => setChatPg(pg)}
+                        style={[styles.previewBtn, { borderColor: theme.primary }]}
+                      >
+                        <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>
+                          Messages
+                        </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => router.push(`/pg/${pg.id}`)}
@@ -229,6 +239,14 @@ export default function OwnerHomeScreen() {
         onClose={() => setFormVisible(false)}
         onSubmit={handleFormSubmit}
       />
+
+      {chatPg ? (
+        <OwnerChatModal
+          visible={Boolean(chatPg)}
+          pg={chatPg}
+          onClose={() => setChatPg(null)}
+        />
+      ) : null}
     </View>
   );
 }
