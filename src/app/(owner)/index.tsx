@@ -42,6 +42,20 @@ export default function OwnerHomeScreen() {
     [pgs, currentOwner]
   );
 
+  const openOwnerChat = (pg: PgHostel) => {
+    Alert.alert(
+      'Safety Disclaimer',
+      'Do not request or collect any advance money or appointment/booking amount through this app.\n\nThe app is not responsible for payments or transactions made between users and PG owners.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'I Understand',
+          onPress: () => setChatPg(pg),
+        },
+      ]
+    );
+  };
+
   const handleFormSubmit = async (data: NewPgInput) => {
     if (editingPg) {
       await updatePgHostel(editingPg.id, data);
@@ -207,7 +221,7 @@ export default function OwnerHomeScreen() {
                         <Text style={styles.editBtnText}>Edit PG</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        onPress={() => setChatPg(pg)}
+                        onPress={() => openOwnerChat(pg)}
                         style={[styles.previewBtn, { borderColor: theme.primary }]}
                       >
                         <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>

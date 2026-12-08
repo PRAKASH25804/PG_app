@@ -745,6 +745,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           replyText = `Standard security deposit is ${pg.depositMonths ?? 1} month rent, refundable upon move-out.`;
         }
 
+        replyText += ' Safety notice: Do not pay advance money or an appointment/booking amount. The app is not responsible for payments made to owners.';
+
         const autoReply: ChatMessage = {
           id: generateId('msg_reply'),
           pgId: pg.id,

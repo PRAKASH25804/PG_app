@@ -23,6 +23,7 @@ import { RoommateFinderModal } from '../../components/RoommateFinderModal';
 import { useApp } from '../../context/AppContext';
 import { resolvePgPhotoSource } from '../../data/photoAssets';
 import { hapticMedium, hapticSelect, hapticTap } from '../../services/haptics';
+import { playBookingConfirmationChime } from '../../services/soundService';
 import {
   computeMonthlyCostEstimate,
   computeSmartMatch,
@@ -52,6 +53,8 @@ export default function PgDetailsScreen() {
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [lightboxVisible, setLightboxVisible] = useState(false);
   const [visitModalVisible, setVisitModalVisible] = useState(false);
+  const [visitSuccessVisible, setVisitSuccessVisible] = useState(false);
+  const [confirmedSlotLabel, setConfirmedSlotLabel] = useState('');
   const [roommateModalVisible, setRoommateModalVisible] = useState(false);
   const [chatModalVisible, setChatModalVisible] = useState(false);
   const [visitSlot, setVisitSlot] = useState('Tomorrow • 11:00 AM');
@@ -113,6 +116,21 @@ export default function PgDetailsScreen() {
     await addReview(pg.id, newRating, newComment);
     setNewComment('');
     Alert.alert('Thank you!', 'Your verified review has been added.');
+  };
+
+  const openMessageOwner = () => {
+    hapticTap();
+    Alert.alert(
+      'Safety Disclaimer',
+      'Do not pay any advance money or appointment/booking amount to anyone.\n\nThe app is not responsible for any payment, advance, booking amount, loss, or transaction made between you and the PG owner.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'I Understand',
+          onPress: () => setChatModalVisible(true),
+        },
+      ]
+    );
   };
 
   return (
@@ -359,10 +377,7 @@ export default function PgDetailsScreen() {
             </Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
               <TouchableOpacity
-                onPress={() => {
-                  hapticTap();
-                  setChatModalVisible(true);
-                }}
+                onPress={openMessageOwner}
                 style={[styles.extraActionBtn, { backgroundColor: theme.primary }]}
               >
                 <Ionicons name="chatbubbles-outline" size={16} color="#FFF" />
@@ -616,16 +631,51 @@ export default function PgDetailsScreen() {
             <TouchableOpacity
               onPress={async () => {
                 await submitVisitEnquiry(pg, visitSlot, effectiveSharing, visitNote);
+                setConfirmedSlotLabel(visitSlot);
                 setVisitNote('');
                 setVisitModalVisible(false);
-                Alert.alert(
-                  'Visit Scheduled!',
-                  `Your visit enquiry for ${pg.name} (${visitSlot}) has been saved.`
-                );
+                await playBookingConfirmationChime();
+                setVisitSuccessVisible(true);
               }}
               style={[styles.visitConfirmBtn, { backgroundColor: theme.primary }]}
             >
               <Text style={styles.visitConfirmText}>Confirm Visit Request</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={visitSuccessVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setVisitSuccessVisible(false)}
+      >
+        <View style={styles.successBackdrop}>
+          <View style={[styles.successCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={[styles.successCircle, { backgroundColor: '#16A34A' }]}>
+              <Ionicons name="checkmark" size={42} color="#FFF" />
+            </View>
+            <Text style={[styles.successTitle, { color: theme.text }]}>
+              Appointment Confirmed!
+            </Text>
+            <Text style={[styles.successSub, { color: theme.textSecondary }]}>
+              {pg.name} • {effectiveSharing} Sharing
+            </Text>
+            <View style={[styles.successSlotBox, { backgroundColor: theme.surfaceElevated }]}>
+              <Ionicons name="calendar" size={16} color={theme.primary} />
+              <Text style={[styles.successSlotText, { color: theme.primary }]}>
+                {confirmedSlotLabel}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => {
+                hapticTap();
+                setVisitSuccessVisible(false);
+              }}
+              style={[styles.successDoneBtn, { backgroundColor: theme.primary }]}
+            >
+              <Text style={styles.successDoneText}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -900,4 +950,47 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   visitConfirmText: { color: '#FFF', fontSize: 15, fontWeight: '800' },
+  successBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  successCard: {
+    width: '100%',
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    padding: 26,
+    alignItems: 'center',
+    elevation: 10,
+  },
+  successCircle: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  successTitle: { fontSize: 21, fontWeight: '900', textAlign: 'center' },
+  successSub: { fontSize: 13.5, marginTop: 4, textAlign: 'center' },
+  successSlotBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: RADIUS.pill,
+    marginTop: 14,
+    marginBottom: 18,
+  },
+  successSlotText: { fontSize: 13.5, fontWeight: '800' },
+  successDoneBtn: {
+    width: '100%',
+    paddingVertical: 13,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+  },
+  successDoneText: { color: '#FFF', fontSize: 15, fontWeight: '800' },
 });

@@ -83,6 +83,24 @@ export function OwnerChatModal({ visible, pg, onClose }: OwnerChatModalProps) {
         <ScrollView contentContainerStyle={styles.messagesList}>
           <View
             style={[
+              styles.disclaimerBubble,
+              { backgroundColor: theme.dangerSoft, borderColor: theme.danger },
+            ]}
+          >
+            <View style={styles.disclaimerTitleRow}>
+              <Ionicons name="warning-outline" size={17} color={theme.danger} />
+              <Text style={[styles.disclaimerTitle, { color: theme.danger }]}>
+                Safety Disclaimer
+              </Text>
+            </View>
+            <Text style={[styles.disclaimerText, { color: theme.text }]}>
+              Do not pay advance money or any appointment/booking amount. We are not
+              responsible for any payment or transaction made between you and the PG owner.
+            </Text>
+          </View>
+
+          <View
+            style={[
               styles.welcomeBubble,
               { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
             ]}
@@ -199,6 +217,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   messagesList: { padding: 16, gap: 10, paddingBottom: 24 },
+  disclaimerBubble: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 2,
+  },
+  disclaimerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 5,
+  },
+  disclaimerTitle: { fontSize: 12.5, fontWeight: '800' },
+  disclaimerText: { fontSize: 12.5, lineHeight: 18, textAlign: 'center' },
   welcomeBubble: {
     borderRadius: RADIUS.md,
     borderWidth: 1,
