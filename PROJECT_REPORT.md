@@ -65,7 +65,9 @@
 To elevate the app beyond a basic directory:
 1. **Smart PG Matchmaker (`src/services/matchEngine.ts`):** Uses the logged-in user's occupation (`Studying` vs `Employee`), gender preference, WiFi/meal/laundry amenities, and verification status to calculate a personalized **Match % Score** (e.g., `94% Top Match`) and human-readable fit reasons.
 2. **Smart Monthly Cost Estimator:** Inside PG Details, users select their preferred sharing tier (1/2/3/4 sharing) and optional meal add-on (for "Without food" PGs) to compute an itemized monthly budget including utilities.
-3. **Interactive Map Explorer + Dark Mode + Verified Resident Reviews + Share PG:** Users can toggle map pins with rent pills directly on Home and All PG, switch cleanly between Light and Dark themes, read/post anonymized resident reviews, and share PG cards via the native OS share sheet.
+3. **Zero-API-Key Interactive Vector Map (`src/components/PgMapView.tsx`):** Geo-projected SVG map with clickable rent pins, zoom controls, tap-to-pin coordinates for PG Owners, and one-tap handoff to Apple/Google Maps — requiring zero external tile API keys.
+4. **Roommate Finder & Visit Booking (`src/components/RoommateFinderModal.tsx`):** Users can browse lifestyle-matched roommate seekers, post their own anonymized roommate card, and schedule PG visit enquiries with preferred time slots.
+5. **Haptic Feedback & Adaptive Dark/Light Theme:** Tactile `expo-haptics` feedback on interactions, resident ratings & reviews, fullscreen photo lightbox, and Share PG integration.
 
 ---
 

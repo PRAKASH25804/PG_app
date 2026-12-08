@@ -123,3 +123,27 @@ export interface GeoPoint {
   longitude: number;
   detectedFromGps?: boolean;
 }
+
+export interface RoommateProfile {
+  id: string;
+  alias: string;
+  occupation: OccupationType;
+  gender: GenderType;
+  preferredArea: string;
+  budgetMax: number;
+  lifestyleTags: string[];
+  bio: string;
+  connected?: boolean;
+  createdAt: string;
+}
+
+export interface VisitEnquiry {
+  id: string;
+  pgId: string;
+  pgName: string;
+  userId: string;
+  preferredSlot: string;
+  sharingChoice: number;
+  note: string;
+  createdAt: string;
+}

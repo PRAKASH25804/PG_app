@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
+import { hapticTap } from '../services/haptics';
 
 interface CubicSegment {
   c1x: number;
@@ -166,6 +167,7 @@ export function MorphingPgLogo({
   }, []);
 
   const handlePress = () => {
+    hapticTap();
     Animated.sequence([
       Animated.timing(pulseScale, {
         toValue: 0.9,

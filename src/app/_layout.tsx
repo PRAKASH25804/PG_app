@@ -1,14 +1,16 @@
 import React, { useEffect } from 'react';
 import { Stack, router } from 'expo-router';
-import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import { AppProvider, useApp } from '../context/AppContext';
+import { getNotificationsModule } from '../services/notificationService';
 
 function RootNavigator() {
   const { theme, ready } = useApp();
-  const lastNotificationResponse = Notifications.useLastNotificationResponse();
 
   useEffect(() => {
+    const Notifications = getNotificationsModule();
+    if (!Notifications) return;
+
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data as
         | { type?: string; pgId?: string }
@@ -17,18 +19,22 @@ function RootNavigator() {
         router.push(`/pg/${data.pgId}`);
       }
     });
-    return () => sub.remove();
-  }, []);
 
-  useEffect(() => {
-    if (!ready || !lastNotificationResponse) return;
-    const data = lastNotificationResponse.notification.request.content.data as
-      | { type?: string; pgId?: string }
-      | undefined;
-    if (data?.type === 'new_pg' && data.pgId) {
-      router.push(`/pg/${data.pgId}`);
+    if (ready && typeof Notifications.getLastNotificationResponseAsync === 'function') {
+      Notifications.getLastNotificationResponseAsync()
+        .then((response) => {
+          const data = response?.notification.request.content.data as
+            | { type?: string; pgId?: string }
+            | undefined;
+          if (data?.type === 'new_pg' && data.pgId) {
+            router.push(`/pg/${data.pgId}`);
+          }
+        })
+        .catch(() => undefined);
     }
-  }, [ready, lastNotificationResponse]);
+
+    return () => sub.remove();
+  }, [ready]);
 
   return (
     <>

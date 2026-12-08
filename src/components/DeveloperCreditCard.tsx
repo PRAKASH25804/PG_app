@@ -6,7 +6,7 @@ import { RADIUS } from '../theme/tokens';
 
 export const DEVELOPER_INFO = {
   name: 'Prakash S',
-  title: 'App Developer • CSE (AI), Chennai',
+  title: 'App Developer • CSE (AI)',
   email: 's.prakash25804@gmail.com',
   portfolio: 'https://prakash-portfolio-xi.vercel.app',
   linkedin: 'https://www.linkedin.com/in/prakash-s-a068b3374/',

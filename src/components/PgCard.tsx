@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { resolvePgPhotoSource } from '../data/photoAssets';
 import { computeSmartMatch } from '../services/matchEngine';
+import { hapticMedium, hapticSelect } from '../services/haptics';
 import { RADIUS } from '../theme/tokens';
 import { PgHostel } from '../types/models';
 import { formatRentRange } from '../utils/validation';
@@ -86,7 +87,10 @@ export function PgCard({ pg, distanceKm, onPress, showCompare = true }: PgCardPr
           </View>
 
           <TouchableOpacity
-            onPress={() => toggleFavourite(pg.id)}
+            onPress={() => {
+              hapticMedium();
+              toggleFavourite(pg.id);
+            }}
             style={styles.heartBtn}
             hitSlop={8}
           >
@@ -163,7 +167,10 @@ export function PgCard({ pg, distanceKm, onPress, showCompare = true }: PgCardPr
 
           {showCompare ? (
             <TouchableOpacity
-              onPress={() => toggleCompare(pg.id)}
+              onPress={() => {
+                hapticSelect();
+                toggleCompare(pg.id);
+              }}
               style={[
                 styles.comparePill,
                 {

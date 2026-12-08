@@ -17,7 +17,9 @@ import { MorphingPgLogo } from '../../components/MorphingPgLogo';
 import { NotificationInboxModal } from '../../components/NotificationInboxModal';
 import { PgCard } from '../../components/PgCard';
 import { PgMapView } from '../../components/PgMapView';
+import { RoommateFinderModal } from '../../components/RoommateFinderModal';
 import { useApp } from '../../context/AppContext';
+import { hapticSelect, hapticTap } from '../../services/haptics';
 import { PRESET_LOCALITIES } from '../../services/locationService';
 import { RADIUS } from '../../theme/tokens';
 
@@ -40,6 +42,7 @@ export default function UserHomeScreen() {
 
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const [notifModalVisible, setNotifModalVisible] = useState(false);
+  const [roommateModalVisible, setRoommateModalVisible] = useState(false);
   const [locationQuery, setLocationQuery] = useState('');
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
 
@@ -133,11 +136,14 @@ export default function UserHomeScreen() {
               </Text>
             </View>
             <TouchableOpacity
-              onPress={() => router.push('/(user)/all-pg')}
+              onPress={() => {
+                hapticTap();
+                setRoommateModalVisible(true);
+              }}
               style={[styles.statPill, { backgroundColor: theme.primarySoft, borderColor: theme.border }]}
             >
-              <Ionicons name="flash" size={14} color={theme.primary} />
-              <Text style={[styles.statText, { color: theme.primary }]}>Smart Match</Text>
+              <Ionicons name="people" size={14} color={theme.primary} />
+              <Text style={[styles.statText, { color: theme.primary }]}>Roommates</Text>
             </TouchableOpacity>
           </View>
 
@@ -155,7 +161,10 @@ export default function UserHomeScreen() {
 
             <View style={[styles.modeSwitch, { backgroundColor: theme.surface, borderColor: theme.border }]}>
               <TouchableOpacity
-                onPress={() => setViewMode('list')}
+                onPress={() => {
+                  hapticSelect();
+                  setViewMode('list');
+                }}
                 style={[
                   styles.modeBtn,
                   viewMode === 'list' && { backgroundColor: theme.primary },
@@ -168,7 +177,10 @@ export default function UserHomeScreen() {
                 />
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setViewMode('map')}
+                onPress={() => {
+                  hapticSelect();
+                  setViewMode('map');
+                }}
                 style={[
                   styles.modeBtn,
                   viewMode === 'map' && { backgroundColor: theme.primary },
@@ -337,6 +349,12 @@ export default function UserHomeScreen() {
         visible={notifModalVisible}
         onClose={() => setNotifModalVisible(false)}
         onOpenPg={(pgId) => router.push(`/pg/${pgId}`)}
+      />
+
+      <RoommateFinderModal
+        visible={roommateModalVisible}
+        initialArea={activeLocation.area}
+        onClose={() => setRoommateModalVisible(false)}
       />
     </View>
   );

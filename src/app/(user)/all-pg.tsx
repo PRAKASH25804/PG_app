@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { PgCard } from '../../components/PgCard';
 import { PgMapView } from '../../components/PgMapView';
 import { useApp } from '../../context/AppContext';
+import { hapticSelect } from '../../services/haptics';
 import { RADIUS } from '../../theme/tokens';
 import { FoodOption, PgGenderType, SharingOption } from '../../types/models';
 
@@ -75,7 +76,10 @@ export default function AllPgScreen() {
           </View>
           <View style={styles.topBtns}>
             <TouchableOpacity
-              onPress={() => setMapMode((v) => !v)}
+              onPress={() => {
+                hapticSelect();
+                setMapMode((v) => !v);
+              }}
               style={[
                 styles.filterToggleBtn,
                 { backgroundColor: mapMode ? theme.primary : theme.surfaceElevated },
@@ -174,7 +178,10 @@ export default function AllPgScreen() {
           ].map((pill) => (
             <TouchableOpacity
               key={pill.label}
-              onPress={pill.onPress}
+              onPress={() => {
+                hapticSelect();
+                pill.onPress();
+              }}
               style={[
                 styles.chip,
                 {

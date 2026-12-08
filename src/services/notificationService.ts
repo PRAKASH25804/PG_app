@@ -1,34 +1,65 @@
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
-import { AndroidImportance } from 'expo-notifications';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { DailyQuote, PgHostel } from '../types/models';
 
 const CHANNEL_NEW_PG = 'new-pg-alerts';
 const CHANNEL_DAILY_QUOTE = 'daily-quotes';
 const DAILY_QUOTE_NOTIFICATION_ID = 'pgi-daily-quote-8am';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+type NotificationsModule = typeof import('expo-notifications');
+
+let cachedModule: NotificationsModule | null | undefined;
+
+export function isExpoGoClient(): boolean {
+  return Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+}
+
+/**
+ * Lazy-loads expo-notifications only outside Expo Go StoreClient so Expo Go
+ * does not emit the SDK 53+ remote-push warning while standalone APK/IPA builds
+ * receive full local and scheduled notification support.
+ */
+export function getNotificationsModule(): NotificationsModule | null {
+  if (cachedModule !== undefined) return cachedModule;
+  if (Platform.OS === 'web' || isExpoGoClient()) {
+    cachedModule = null;
+    return null;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('expo-notifications') as NotificationsModule;
+    mod.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      }),
+    });
+    cachedModule = mod;
+    return mod;
+  } catch {
+    cachedModule = null;
+    return null;
+  }
+}
 
 export async function initializeNotifications(): Promise<boolean> {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return false;
+
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL_NEW_PG, {
         name: 'New PG Hostel Alerts',
-        importance: AndroidImportance.HIGH,
+        importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#0D6E4F',
       });
 
       await Notifications.setNotificationChannelAsync(CHANNEL_DAILY_QUOTE, {
         name: 'Daily Motivational Quote',
-        importance: AndroidImportance.DEFAULT,
+        importance: Notifications.AndroidImportance.DEFAULT,
         lightColor: '#0D6E4F',
       });
     }
@@ -46,6 +77,9 @@ export async function initializeNotifications(): Promise<boolean> {
 }
 
 export async function scheduleDailyQuoteNotification(quote: DailyQuote): Promise<void> {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return;
+
   try {
     await Notifications.cancelScheduledNotificationAsync(DAILY_QUOTE_NOTIFICATION_ID).catch(
       () => undefined
@@ -66,11 +100,14 @@ export async function scheduleDailyQuoteNotification(quote: DailyQuote): Promise
       },
     });
   } catch {
-    // Graceful no-op on unsupported environments (e.g., web)
+    // Graceful no-op on unsupported environments
   }
 }
 
 export async function triggerInstantDailyQuoteNotification(quote: DailyQuote): Promise<void> {
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return;
+
   try {
     await Notifications.scheduleNotificationAsync({
       content: {
@@ -88,7 +125,7 @@ export async function triggerInstantDailyQuoteNotification(quote: DailyQuote): P
           : null,
     });
   } catch {
-    // Graceful no-op on unsupported environments
+    // Graceful no-op
   }
 }
 
@@ -98,13 +135,11 @@ export function formatNewPgNotificationMessage(pg: PgHostel): string {
   return `New PG added: ${pg.name} in ${pg.area} - Rs. ${minFormatted} to Rs. ${maxFormatted}`;
 }
 
-/**
- * Dispatches a new-PG alert to all registered users.
- * In production with Firebase Cloud Messaging, the server fans out to topic `all_users`;
- * locally we trigger an immediate interactive notification that deep-links to `/pg/[id]`.
- */
 export async function sendNewPgNotification(pg: PgHostel): Promise<string> {
   const body = formatNewPgNotificationMessage(pg);
+  const Notifications = getNotificationsModule();
+  if (!Notifications) return body;
+
   try {
     await Notifications.scheduleNotificationAsync({
       content: {
@@ -122,7 +157,7 @@ export async function sendNewPgNotification(pg: PgHostel): Promise<string> {
           : null,
     });
   } catch {
-    // Graceful fallback so state still records the in-app notification
+    // Graceful fallback
   }
   return body;
 }

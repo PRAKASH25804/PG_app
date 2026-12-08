@@ -6,8 +6,10 @@ import {
   OwnerAccount,
   PgHostel,
   PgReview,
+  RoommateProfile,
   UserAccount,
   UserRole,
+  VisitEnquiry,
 } from '../types/models';
 
 const STORAGE_KEYS = {
@@ -19,7 +21,45 @@ const STORAGE_KEYS = {
   REVIEWS: '@pgi_pgapp/reviews_v1',
   NOTIFICATIONS: '@pgi_pgapp/notifications_v1',
   THEME: '@pgi_pgapp/theme_v1',
+  ROOMMATES: '@pgi_pgapp/roommates_v1',
+  ENQUIRIES: '@pgi_pgapp/enquiries_v1',
 };
+
+export const INITIAL_ROOMMATES: RoommateProfile[] = [
+  {
+    id: 'rm_01',
+    alias: 'Kavin R • Anna Univ',
+    occupation: 'Studying',
+    gender: 'Male',
+    preferredArea: 'Guindy',
+    budgetMax: 9500,
+    lifestyleTags: ['Quiet Study', 'Non-Smoker', 'Early Bird'],
+    bio: 'Final-year CSE student looking for a tidy 2-sharing AC room near Guindy / Anna University.',
+    createdAt: '2026-12-02T09:00:00.000Z',
+  },
+  {
+    id: 'rm_02',
+    alias: 'Sneha M • IT Analyst',
+    occupation: 'Employee',
+    gender: 'Female',
+    preferredArea: 'OMR Thoraipakkam',
+    budgetMax: 12000,
+    lifestyleTags: ['Tech / Coding', 'Non-Smoker', 'Gym Buddy'],
+    bio: 'Working on OMR, looking for a friendly roommate for a twin-sharing AC PG with food.',
+    createdAt: '2026-12-03T10:30:00.000Z',
+  },
+  {
+    id: 'rm_03',
+    alias: 'Rohan V • B.Tech Intern',
+    occupation: 'Studying',
+    gender: 'Male',
+    preferredArea: 'Pallavaram',
+    budgetMax: 9000,
+    lifestyleTags: ['Tech / Coding', 'Night Owl', 'Non-Smoker'],
+    bio: 'Interning near GST Road; looking for a 2 or 3 sharing roommate around Pallavaram.',
+    createdAt: '2026-12-05T14:00:00.000Z',
+  },
+];
 
 const SECURE_SESSION_KEY = 'pgi_pgapp_active_session_v1';
 
@@ -135,6 +175,37 @@ export async function saveNotifications(
 
 export async function saveThemeMode(mode: 'light' | 'dark'): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEYS.THEME, mode);
+}
+
+export async function loadRoommates(): Promise<RoommateProfile[]> {
+  const raw = await AsyncStorage.getItem(STORAGE_KEYS.ROOMMATES);
+  if (!raw) {
+    await AsyncStorage.setItem(STORAGE_KEYS.ROOMMATES, JSON.stringify(INITIAL_ROOMMATES));
+    return INITIAL_ROOMMATES;
+  }
+  try {
+    return JSON.parse(raw) as RoommateProfile[];
+  } catch {
+    return INITIAL_ROOMMATES;
+  }
+}
+
+export async function saveRoommates(roommates: RoommateProfile[]): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.ROOMMATES, JSON.stringify(roommates));
+}
+
+export async function loadEnquiries(): Promise<VisitEnquiry[]> {
+  const raw = await AsyncStorage.getItem(STORAGE_KEYS.ENQUIRIES);
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw) as VisitEnquiry[];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveEnquiries(enquiries: VisitEnquiry[]): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEYS.ENQUIRIES, JSON.stringify(enquiries));
 }
 
 export async function saveSecureSession(session: ActiveSession | null): Promise<void> {

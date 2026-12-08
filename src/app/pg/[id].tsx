@@ -18,8 +18,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { PgMapView } from '../../components/PgMapView';
+import { RoommateFinderModal } from '../../components/RoommateFinderModal';
 import { useApp } from '../../context/AppContext';
 import { resolvePgPhotoSource } from '../../data/photoAssets';
+import { hapticMedium, hapticSelect, hapticTap } from '../../services/haptics';
 import {
   computeMonthlyCostEstimate,
   computeSmartMatch,
@@ -41,11 +43,17 @@ export default function PgDetailsScreen() {
     toggleCompare,
     reviews,
     addReview,
+    enquiries,
+    submitVisitEnquiry,
   } = useApp();
 
   const pg = useMemo(() => pgs.find((item) => item.id === id), [pgs, id]);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [lightboxVisible, setLightboxVisible] = useState(false);
+  const [visitModalVisible, setVisitModalVisible] = useState(false);
+  const [roommateModalVisible, setRoommateModalVisible] = useState(false);
+  const [visitSlot, setVisitSlot] = useState('Tomorrow • 11:00 AM');
+  const [visitNote, setVisitNote] = useState('');
   const [selectedSharing, setSelectedSharing] = useState<number>(2);
   const [includeOptionalMeals, setIncludeOptionalMeals] = useState(false);
   const [newRating, setNewRating] = useState(5);
@@ -345,6 +353,43 @@ export default function PgDetailsScreen() {
 
           <View style={[styles.sectionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Quick Actions & Visit Booking
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  hapticTap();
+                  setVisitModalVisible(true);
+                }}
+                style={[styles.extraActionBtn, { backgroundColor: theme.primary }]}
+              >
+                <Ionicons name="calendar-outline" size={16} color="#FFF" />
+                <Text style={styles.extraActionText}>
+                  {enquiries.some((e) => e.pgId === pg.id)
+                    ? 'Visit Requested ✓'
+                    : 'Book Visit / Enquiry'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  hapticTap();
+                  setRoommateModalVisible(true);
+                }}
+                style={[
+                  styles.extraActionBtn,
+                  { backgroundColor: theme.surfaceElevated, borderColor: theme.border, borderWidth: 1 },
+                ]}
+              >
+                <Ionicons name="people-outline" size={16} color={theme.primary} />
+                <Text style={[styles.extraActionText, { color: theme.primary }]}>
+                  Find Roommate
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
               Resident Reviews ({pgReviews.length})
             </Text>
             {pgReviews.map((rev) => (
@@ -406,7 +451,10 @@ export default function PgDetailsScreen() {
       {currentUser ? (
         <View style={[styles.bottomBar, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
           <TouchableOpacity
-            onPress={() => toggleFavourite(pg.id)}
+            onPress={() => {
+              hapticMedium();
+              toggleFavourite(pg.id);
+            }}
             style={[
               styles.bottomFavBtn,
               {
@@ -426,7 +474,10 @@ export default function PgDetailsScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => toggleCompare(pg.id)}
+            onPress={() => {
+              hapticSelect();
+              toggleCompare(pg.id);
+            }}
             style={[
               styles.bottomCompareBtn,
               { backgroundColor: isCompared ? theme.primaryDark : theme.primary },
@@ -483,6 +534,93 @@ export default function PgDetailsScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={visitModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setVisitModalVisible(false)}
+      >
+        <View style={styles.visitBackdrop}>
+          <View style={[styles.visitSheet, { backgroundColor: theme.surface }]}>
+            <View style={styles.visitHeader}>
+              <Text style={[styles.visitTitle, { color: theme.text }]}>
+                Book PG Visit / Enquiry
+              </Text>
+              <TouchableOpacity onPress={() => setVisitModalVisible(false)}>
+                <Ionicons name="close" size={23} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.visitSub, { color: theme.textSecondary }]}>
+              Schedule a visit to {pg.name} ({effectiveSharing} Sharing)
+            </Text>
+            <View style={styles.slotWrap}>
+              {[
+                'Today • 5:00 PM',
+                'Tomorrow • 11:00 AM',
+                'Tomorrow • 4:30 PM',
+                'This Weekend',
+              ].map((slot) => (
+                <TouchableOpacity
+                  key={slot}
+                  onPress={() => {
+                    hapticSelect();
+                    setVisitSlot(slot);
+                  }}
+                  style={[
+                    styles.slotPill,
+                    {
+                      backgroundColor:
+                        visitSlot === slot ? theme.primary : theme.surfaceElevated,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: visitSlot === slot ? '#FFF' : theme.text,
+                      fontSize: 12.5,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {slot}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              value={visitNote}
+              onChangeText={setVisitNote}
+              placeholder="Optional note (e.g. Looking to move in next week)"
+              placeholderTextColor={theme.textMuted}
+              multiline
+              style={[
+                styles.visitNoteInput,
+                { color: theme.text, borderColor: theme.border, backgroundColor: theme.bg },
+              ]}
+            />
+            <TouchableOpacity
+              onPress={async () => {
+                await submitVisitEnquiry(pg, visitSlot, effectiveSharing, visitNote);
+                setVisitNote('');
+                setVisitModalVisible(false);
+                Alert.alert(
+                  'Visit Scheduled!',
+                  `Your visit enquiry for ${pg.name} (${visitSlot}) has been saved.`
+                );
+              }}
+              style={[styles.visitConfirmBtn, { backgroundColor: theme.primary }]}
+            >
+              <Text style={styles.visitConfirmText}>Confirm Visit Request</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <RoommateFinderModal
+        visible={roommateModalVisible}
+        initialArea={pg.area}
+        onClose={() => setRoommateModalVisible(false)}
+      />
     </View>
   );
 }
@@ -695,4 +833,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  extraActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+  },
+  extraActionText: { color: '#FFF', fontSize: 12.5, fontWeight: '800' },
+  visitBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  visitSheet: {
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    padding: 20,
+    paddingBottom: 32,
+  },
+  visitHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  visitTitle: { fontSize: 18, fontWeight: '800' },
+  visitSub: { fontSize: 13, marginBottom: 12 },
+  slotWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  slotPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: RADIUS.pill },
+  visitNoteInput: {
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    padding: 12,
+    minHeight: 68,
+    textAlignVertical: 'top',
+    fontSize: 13.5,
+    marginBottom: 12,
+  },
+  visitConfirmBtn: {
+    paddingVertical: 14,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+  },
+  visitConfirmText: { color: '#FFF', fontSize: 15, fontWeight: '800' },
 });

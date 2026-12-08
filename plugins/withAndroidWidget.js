@@ -337,11 +337,11 @@ module.exports = function withAndroidWidget(config) {
     if (!contents.includes('CMAKE_OBJECT_PATH_MAX')) {
       contents = contents.replace(
         "namespace 'com.pgi.pgapp'",
-        `namespace 'com.pgi.pgapp'\n    externalNativeBuild {\n        cmake {\n            buildStagingDirectory file("C:/tmp/pgcxx")\n        }\n    }`
+        `namespace 'com.pgi.pgapp'\n    externalNativeBuild {\n        cmake {\n            buildStagingDirectory file("C:/tmp/p")\n        }\n    }`
       );
       contents = contents.replace(
         'versionName "1.0.0"',
-        `versionName "1.0.0"\n        externalNativeBuild {\n            cmake {\n                arguments "-DCMAKE_OBJECT_PATH_MAX=200"\n            }\n        }`
+        `versionName "1.0.0"\n        externalNativeBuild {\n            cmake {\n                arguments "-DCMAKE_OBJECT_PATH_MAX=100"\n            }\n        }`
       );
     }
     cfg.modResults.contents = contents;

@@ -16,16 +16,21 @@ import {
 import {
   bootstrapDatabase,
   countPgFavouritesAnonymously,
+  loadEnquiries,
+  loadRoommates,
   loadSecureSession,
+  saveEnquiries,
   saveFavourites,
   saveNotifications,
   saveOwners,
   savePgs,
   saveReviews,
+  saveRoommates,
   saveSecureSession,
   saveThemeMode,
   saveUsers,
 } from '../services/storage';
+import { hapticSelect, hapticSuccess, hapticTap } from '../services/haptics';
 import { syncHomeScreenWidget } from '../services/widgetBridge';
 import { DARK_THEME, LIGHT_THEME, ThemePalette } from '../theme/tokens';
 import {
@@ -41,11 +46,13 @@ import {
   PgHostel,
   PgPhoto,
   PgReview,
+  RoommateProfile,
   RoomType,
   SharingOption,
   StudyingDetails,
   UserAccount,
   UserRole,
+  VisitEnquiry,
 } from '../types/models';
 
 export interface UserSignUpInput {
@@ -151,6 +158,21 @@ interface AppContextValue {
   markAllNotificationsRead: () => Promise<void>;
   triggerQuoteNotificationNow: () => Promise<void>;
   getNearbyPgsForLocation: (location?: GeoPoint) => { pg: PgHostel; distanceKm: number }[];
+  roommates: RoommateProfile[];
+  addRoommatePost: (input: {
+    preferredArea: string;
+    budgetMax: number;
+    lifestyleTags: string[];
+    bio: string;
+  }) => Promise<void>;
+  connectRoommate: (id: string) => Promise<void>;
+  enquiries: VisitEnquiry[];
+  submitVisitEnquiry: (
+    pg: PgHostel,
+    preferredSlot: string,
+    sharingChoice: number,
+    note: string
+  ) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -170,6 +192,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeLocation, setActiveLocation] = useState<GeoPoint>(DEFAULT_CHENNAI_LOCATION);
   const [locationPermissionGranted, setLocationPermissionGranted] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [roommates, setRoommates] = useState<RoommateProfile[]>([]);
+  const [enquiries, setEnquiries] = useState<VisitEnquiry[]>([]);
 
   const dailyQuote = useMemo(() => getDailyQuoteForDate(new Date()), []);
   const theme = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
@@ -197,7 +221,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [db, session] = await Promise.all([bootstrapDatabase(), loadSecureSession()]);
+      const [db, session, savedRoommates, savedEnquiries] = await Promise.all([
+        bootstrapDatabase(),
+        loadSecureSession(),
+        loadRoommates(),
+        loadEnquiries(),
+      ]);
       if (!mounted) return;
 
       setUsers(db.users);
@@ -207,6 +236,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setReviews(db.reviews);
       setNotifications(db.notifications);
       setThemeMode(db.themeMode);
+      setRoommates(savedRoommates);
+      setEnquiries(savedEnquiries);
 
       if (session) {
         const validUser =
@@ -258,6 +289,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
+    hapticSelect();
     setThemeMode((prev) => {
       const next = prev === 'light' ? 'dark' : 'light';
       saveThemeMode(next).catch(() => undefined);
@@ -604,8 +636,66 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [notifications]);
 
   const triggerQuoteNotificationNow = useCallback(async () => {
+    hapticTap();
     await triggerInstantDailyQuoteNotification(dailyQuote);
   }, [dailyQuote]);
+
+  const addRoommatePost = useCallback(
+    async (input: {
+      preferredArea: string;
+      budgetMax: number;
+      lifestyleTags: string[];
+      bio: string;
+    }) => {
+      if (!currentUser) return;
+      const firstName = currentUser.name.split(' ')[0];
+      const newCard: RoommateProfile = {
+        id: generateId('rm'),
+        alias: `${firstName} • ${currentUser.occupation}`,
+        occupation: currentUser.occupation,
+        gender: currentUser.gender,
+        preferredArea: input.preferredArea,
+        budgetMax: input.budgetMax,
+        lifestyleTags: input.lifestyleTags,
+        bio: input.bio,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [newCard, ...roommates];
+      setRoommates(next);
+      await saveRoommates(next);
+    },
+    [currentUser, roommates]
+  );
+
+  const connectRoommate = useCallback(
+    async (id: string) => {
+      const next = roommates.map((r) => (r.id === id ? { ...r, connected: true } : r));
+      setRoommates(next);
+      await saveRoommates(next);
+    },
+    [roommates]
+  );
+
+  const submitVisitEnquiry = useCallback(
+    async (pg: PgHostel, preferredSlot: string, sharingChoice: number, note: string) => {
+      if (!currentUser) return;
+      hapticSuccess();
+      const entry: VisitEnquiry = {
+        id: generateId('enq'),
+        pgId: pg.id,
+        pgName: pg.name,
+        userId: currentUser.id,
+        preferredSlot,
+        sharingChoice,
+        note: note.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      const next = [entry, ...enquiries];
+      setEnquiries(next);
+      await saveEnquiries(next);
+    },
+    [currentUser, enquiries]
+  );
 
   const getNearbyPgsForLocation = useCallback(
     (location: GeoPoint = activeLocation): { pg: PgHostel; distanceKm: number }[] => {
@@ -689,6 +779,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       markAllNotificationsRead,
       triggerQuoteNotificationNow,
       getNearbyPgsForLocation,
+      roommates,
+      addRoommatePost,
+      connectRoommate,
+      enquiries,
+      submitVisitEnquiry,
     }),
     [
       ready,
@@ -726,6 +821,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       markAllNotificationsRead,
       triggerQuoteNotificationNow,
       getNearbyPgsForLocation,
+      roommates,
+      addRoommatePost,
+      connectRoommate,
+      enquiries,
+      submitVisitEnquiry,
     ]
   );
 
