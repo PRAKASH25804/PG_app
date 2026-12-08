@@ -4,6 +4,7 @@ import { DailyQuote, PgHostel } from '../types/models';
 
 const CHANNEL_NEW_PG = 'new-pg-alerts';
 const CHANNEL_DAILY_QUOTE = 'daily-quotes';
+const CHANNEL_APPOINTMENTS = 'pg-appointments';
 const DAILY_QUOTE_NOTIFICATION_ID = 'pgi-daily-quote-8am';
 
 type NotificationsModule = typeof import('expo-notifications');
@@ -62,6 +63,13 @@ export async function initializeNotifications(): Promise<boolean> {
         importance: Notifications.AndroidImportance.DEFAULT,
         lightColor: '#0D6E4F',
       });
+
+      await Notifications.setNotificationChannelAsync(CHANNEL_APPOINTMENTS, {
+        name: 'Appointment Reminders',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#0D6E4F',
+      });
     }
 
     const { status: existing } = await Notifications.getPermissionsAsync();
@@ -74,6 +82,42 @@ export async function initializeNotifications(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function scheduleVisitReminder(
+  pgName: string,
+  scheduledAt: string,
+  minutesBefore: 30 | 60,
+  enquiryId: string
+): Promise<string | null> {
+  const Notifications = getNotificationsModule();
+  const reminderAt = new Date(new Date(scheduledAt).getTime() - minutesBefore * 60_000);
+  if (!Notifications || Number.isNaN(reminderAt.getTime()) || reminderAt.getTime() <= Date.now()) {
+    return null;
+  }
+
+  try {
+    return await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'PG Visit Reminder',
+        body: `Your visit to ${pgName} is in ${minutesBefore === 60 ? '1 hour' : '30 minutes'}.`,
+        data: { type: 'appointment_reminder', enquiryId },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: reminderAt,
+        ...(Platform.OS === 'android' ? { channelId: CHANNEL_APPOINTMENTS } : {}),
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function cancelVisitReminder(notificationId?: string): Promise<void> {
+  const Notifications = getNotificationsModule();
+  if (!Notifications || !notificationId) return;
+  await Notifications.cancelScheduledNotificationAsync(notificationId);
 }
 
 export async function scheduleDailyQuoteNotification(quote: DailyQuote): Promise<void> {

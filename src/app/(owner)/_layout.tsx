@@ -4,7 +4,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../../context/AppContext';
 
 export default function OwnerTabsLayout() {
-  const { theme } = useApp();
+  const { theme, currentOwner, pgs, enquiries } = useApp();
+  const ownerPgIds = new Set(
+    pgs.filter((pg) => pg.ownerId === currentOwner?.id).map((pg) => pg.id)
+  );
+  const pendingAppointmentCount = enquiries.filter(
+    (enquiry) =>
+      ownerPgIds.has(enquiry.pgId) &&
+      (!enquiry.ownerId || enquiry.ownerId === currentOwner?.id) &&
+      (enquiry.status ?? 'pending') === 'pending'
+  ).length;
 
   return (
     <Tabs
@@ -40,6 +49,16 @@ export default function OwnerTabsLayout() {
           title: 'Favourites',
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="heart-outline" size={size} color={color as string} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="appointments"
+        options={{
+          title: 'Appointments',
+          tabBarBadge: pendingAppointmentCount || undefined,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="calendar-outline" size={size} color={color as string} />
           ),
         }}
       />

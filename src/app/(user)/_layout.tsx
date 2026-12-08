@@ -4,7 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../../context/AppContext';
 
 export default function UserTabsLayout() {
-  const { theme, userFavourites } = useApp();
+  const { theme, userFavourites, currentUser, enquiries } = useApp();
+  const pendingAppointmentCount = enquiries.filter(
+    (enquiry) => enquiry.userId === currentUser?.id && (enquiry.status ?? 'pending') === 'pending'
+  ).length;
 
   return (
     <Tabs
@@ -50,6 +53,16 @@ export default function UserTabsLayout() {
           tabBarBadge: userFavourites.length > 0 ? userFavourites.length : undefined,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="heart-outline" size={size} color={color as string} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="appointments"
+        options={{
+          title: 'Appointments',
+          tabBarBadge: pendingAppointmentCount || undefined,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="calendar-outline" size={size} color={color as string} />
           ),
         }}
       />

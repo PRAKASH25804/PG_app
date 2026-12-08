@@ -16,7 +16,8 @@ A premium React Native (TypeScript) mobile application developed for **Plant Gre
 ## Tech Stack
 - **React Native 0.88 + TypeScript 6.0 + Expo SDK 58**
 - **Expo Router** (`src/app/`) with role-based Stack & Bottom Tab navigators
-- **Encrypted Auth:** `expo-crypto` (SHA-256 salted hash) + `expo-secure-store`
+- **Authentication & appointments:** Firebase Authentication (email/password) and Firestore with owner/user access rules
+- **Session storage:** Firebase Auth persistence in AsyncStorage and `expo-secure-store` for the local app session
 - **GPS & Interactive Maps:** `expo-location` + Leaflet/OpenStreetMap (`react-native-webview`)
 - **Notifications:** `expo-notifications` (Daily 8:00 AM quote + New PG deep-link alert)
 - **Native Android Home Screen Widget:** Custom Expo Config Plugin (`plugins/withAndroidWidget.js`) generating `QuotePgWidgetProvider.kt` and `WidgetBridgeModule.kt`
@@ -26,6 +27,16 @@ A premium React Native (TypeScript) mobile application developed for **Plant Gre
 npm install
 npx expo start
 ```
+
+## Firebase Setup
+- Firebase project: `pg-app-aa650`
+- Firestore database: `(default)` in `asia-south1` (Mumbai)
+- Enable **Email/Password** under Firebase Console → Authentication → Sign-in method before testing sign-up or sign-in.
+- Firestore security rules are in `firestore.rules`. Deploy changes with:
+  ```bash
+  npx firebase-tools deploy --only firestore:rules --project pg-app-aa650
+  ```
+- Appointment requests and status changes sync in real time for signed-in users and PG owners. OS push notifications while the app is closed are not configured.
 
 ## Building Android Release APK
 ```bash

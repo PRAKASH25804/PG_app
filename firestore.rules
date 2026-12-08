@@ -1,0 +1,101 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profilePath() {
+      return /databases/$(database)/documents/profiles/$(request.auth.uid);
+    }
+
+    function hasRole(role) {
+      return signedIn()
+        && exists(profilePath())
+        && get(profilePath()).data.role == role;
+    }
+
+    match /profiles/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.id == uid
+        && request.resource.data.role in ['user', 'owner'];
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && resource.data.role == request.resource.data.role
+        && request.resource.data.id == uid;
+      allow delete: if false;
+    }
+
+    match /pgs/{pgId} {
+      allow read: if signedIn();
+      allow create: if hasRole('owner')
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if hasRole('owner')
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /appointments/{appointmentId} {
+      allow read: if (hasRole('user') && resource.data.userId == request.auth.uid)
+        || (hasRole('owner') && resource.data.ownerId == request.auth.uid);
+
+      allow create: if hasRole('user')
+        && request.resource.data.keys().hasAll([
+          'id',
+          'pgId',
+          'ownerId',
+          'pgName',
+          'userId',
+          'preferredSlot',
+          'scheduledAt',
+          'sharingChoice',
+          'note',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id',
+          'pgId',
+          'ownerId',
+          'pgName',
+          'userId',
+          'preferredSlot',
+          'scheduledAt',
+          'sharingChoice',
+          'note',
+          'status',
+          'createdAt'
+        ])
+        && request.resource.data.id == appointmentId
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.pgId is string
+        && request.resource.data.pgName is string
+        && request.resource.data.preferredSlot is string
+        && request.resource.data.scheduledAt is string
+        && request.resource.data.sharingChoice is number
+        && request.resource.data.note is string
+        && request.resource.data.createdAt is string
+        && request.resource.data.status == 'pending'
+        && request.resource.data.ownerId
+          == get(/databases/$(database)/documents/pgs/$(request.resource.data.pgId)).data.ownerId;
+
+      allow update: if (hasRole('owner')
+          && resource.data.ownerId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status in ['approved', 'declined']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt']))
+        || (hasRole('user')
+          && resource.data.userId == request.auth.uid
+          && resource.data.status == 'approved'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reminderMinutes'])
+          && (!('reminderMinutes' in request.resource.data)
+            || request.resource.data.reminderMinutes in [30, 60]));
+
+      allow delete: if false;
+    }
+  }
+}

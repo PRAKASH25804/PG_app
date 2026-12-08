@@ -31,12 +31,19 @@ const QUICK_QUESTIONS = [
 ];
 
 export function OwnerChatModal({ visible, pg, onClose }: OwnerChatModalProps) {
-  const { theme, chatMessages, sendPgMessage, currentOwner } = useApp();
+  const { theme, chatMessages, sendPgMessage, currentOwner, enquiries } = useApp();
   const [draft, setDraft] = useState('');
 
   const thread = useMemo(
     () => chatMessages.filter((m) => m.pgId === pg.id),
     [chatMessages, pg.id]
+  );
+  const latestAppointment = useMemo(
+    () =>
+      enquiries
+        .filter((enquiry) => enquiry.pgId === pg.id)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0],
+    [enquiries, pg.id]
   );
 
   const handleSend = async (customText?: string) => {
@@ -98,6 +105,28 @@ export function OwnerChatModal({ visible, pg, onClose }: OwnerChatModalProps) {
               responsible for any payment or transaction made between you and the PG owner.
             </Text>
           </View>
+
+          {latestAppointment ? (
+            <View
+              style={[
+                styles.pinnedAppointment,
+                { backgroundColor: theme.primarySoft, borderColor: theme.primary },
+              ]}
+            >
+              <View style={styles.pinnedTitleRow}>
+                <Ionicons name="pin" size={15} color={theme.primary} />
+                <Text style={[styles.pinnedTitle, { color: theme.primary }]}>
+                  Latest appointment
+                </Text>
+                <Text style={[styles.pinnedStatus, { color: theme.textSecondary }]}>
+                  {(latestAppointment.status ?? 'pending').toUpperCase()}
+                </Text>
+              </View>
+              <Text style={[styles.pinnedText, { color: theme.text }]}>
+                {latestAppointment.preferredSlot} • {latestAppointment.sharingChoice}-sharing
+              </Text>
+            </View>
+          ) : null}
 
           <View
             style={[
@@ -232,6 +261,11 @@ const styles = StyleSheet.create({
   },
   disclaimerTitle: { fontSize: 12.5, fontWeight: '800' },
   disclaimerText: { fontSize: 12.5, lineHeight: 18, textAlign: 'center' },
+  pinnedAppointment: { borderWidth: 1, borderRadius: RADIUS.md, padding: 11 },
+  pinnedTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  pinnedTitle: { fontSize: 12, fontWeight: '800', flex: 1 },
+  pinnedStatus: { fontSize: 9.5, fontWeight: '800' },
+  pinnedText: { fontSize: 12.5, fontWeight: '700', marginTop: 5 },
   welcomeBubble: {
     borderRadius: RADIUS.md,
     borderWidth: 1,

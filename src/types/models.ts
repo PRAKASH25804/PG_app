@@ -35,8 +35,8 @@ export interface UserAccount {
   studyingDetails?: StudyingDetails;
   employeeDetails?: EmployeeDetails;
   avatar?: AvatarConfig;
-  passwordHash: string;
-  passwordSalt: string;
+  passwordHash?: string;
+  passwordSalt?: string;
   createdAt: string;
 }
 
@@ -47,8 +47,8 @@ export interface OwnerAccount {
   email: string;
   phone: string;
   avatar?: AvatarConfig;
-  passwordHash: string;
-  passwordSalt: string;
+  passwordHash?: string;
+  passwordSalt?: string;
   createdAt: string;
 }
 
@@ -147,11 +147,17 @@ export interface RoommateProfile {
 export interface VisitEnquiry {
   id: string;
   pgId: string;
+  ownerId?: string;
   pgName: string;
   userId: string;
   preferredSlot: string;
+  scheduledAt?: string;
   sharingChoice: number;
   note: string;
+  status?: 'pending' | 'approved' | 'declined';
+  respondedAt?: string;
+  reminderMinutes?: 30 | 60;
+  reminderNotificationId?: string;
   createdAt: string;
 }
 

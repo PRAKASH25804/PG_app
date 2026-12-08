@@ -33,6 +33,39 @@ import { formatIndianCurrency, formatRentRange } from '../../utils/validation';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
+interface VisitSlotOption {
+  label: string;
+  scheduledAt: string;
+}
+
+function createVisitSlotOptions(): VisitSlotOption[] {
+  const now = new Date();
+  const todayAtFive = new Date(now);
+  todayAtFive.setHours(17, 0, 0, 0);
+  if (todayAtFive <= now) todayAtFive.setDate(todayAtFive.getDate() + 1);
+
+  const tomorrowAt = (hours: number, minutes: number) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + 1);
+    date.setHours(hours, minutes, 0, 0);
+    return date;
+  };
+
+  const weekend = new Date(now);
+  const daysUntilSaturday = (6 - weekend.getDay() + 7) % 7 || 7;
+  weekend.setDate(weekend.getDate() + daysUntilSaturday);
+  weekend.setHours(11, 0, 0, 0);
+
+  const labelForTodayOption =
+    todayAtFive.toDateString() === now.toDateString() ? 'Today' : 'Tomorrow';
+  return [
+    { label: `${labelForTodayOption} • 5:00 PM`, scheduledAt: todayAtFive.toISOString() },
+    { label: 'Tomorrow • 11:00 AM', scheduledAt: tomorrowAt(11, 0).toISOString() },
+    { label: 'Tomorrow • 4:30 PM', scheduledAt: tomorrowAt(16, 30).toISOString() },
+    { label: 'This Weekend • 11:00 AM', scheduledAt: weekend.toISOString() },
+  ];
+}
+
 export default function PgDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const {
@@ -50,15 +83,16 @@ export default function PgDetailsScreen() {
   } = useApp();
 
   const pg = useMemo(() => pgs.find((item) => item.id === id), [pgs, id]);
+  const visitSlots = useMemo(() => createVisitSlotOptions(), []);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [lightboxVisible, setLightboxVisible] = useState(false);
   const [visitModalVisible, setVisitModalVisible] = useState(false);
+  const [submittingVisit, setSubmittingVisit] = useState(false);
   const [visitSuccessVisible, setVisitSuccessVisible] = useState(false);
   const [confirmedSlotLabel, setConfirmedSlotLabel] = useState('');
   const [roommateModalVisible, setRoommateModalVisible] = useState(false);
   const [chatModalVisible, setChatModalVisible] = useState(false);
-  const [visitSlot, setVisitSlot] = useState('Tomorrow • 11:00 AM');
-  const [visitNote, setVisitNote] = useState('');
+  const [visitSlot, setVisitSlot] = useState(visitSlots[1]);
   const [selectedSharing, setSelectedSharing] = useState<number>(2);
   const [includeOptionalMeals, setIncludeOptionalMeals] = useState(false);
   const [newRating, setNewRating] = useState(5);
@@ -585,14 +619,9 @@ export default function PgDetailsScreen() {
               Schedule a visit to {pg.name} ({effectiveSharing} Sharing)
             </Text>
             <View style={styles.slotWrap}>
-              {[
-                'Today • 5:00 PM',
-                'Tomorrow • 11:00 AM',
-                'Tomorrow • 4:30 PM',
-                'This Weekend',
-              ].map((slot) => (
+              {visitSlots.map((slot) => (
                 <TouchableOpacity
-                  key={slot}
+                  key={slot.label}
                   onPress={() => {
                     hapticSelect();
                     setVisitSlot(slot);
@@ -601,45 +630,59 @@ export default function PgDetailsScreen() {
                     styles.slotPill,
                     {
                       backgroundColor:
-                        visitSlot === slot ? theme.primary : theme.surfaceElevated,
+                        visitSlot.label === slot.label ? theme.primary : theme.surfaceElevated,
                     },
                   ]}
                 >
                   <Text
                     style={{
-                      color: visitSlot === slot ? '#FFF' : theme.text,
+                      color: visitSlot.label === slot.label ? '#FFF' : theme.text,
                       fontSize: 12.5,
                       fontWeight: '700',
                     }}
                   >
-                    {slot}
+                    {slot.label}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <TextInput
-              value={visitNote}
-              onChangeText={setVisitNote}
-              placeholder="Optional note (e.g. Looking to move in next week)"
-              placeholderTextColor={theme.textMuted}
-              multiline
-              style={[
-                styles.visitNoteInput,
-                { color: theme.text, borderColor: theme.border, backgroundColor: theme.bg },
-              ]}
-            />
             <TouchableOpacity
+              disabled={submittingVisit}
               onPress={async () => {
-                await submitVisitEnquiry(pg, visitSlot, effectiveSharing, visitNote);
-                setConfirmedSlotLabel(visitSlot);
-                setVisitNote('');
-                setVisitModalVisible(false);
-                await playBookingConfirmationChime();
-                setVisitSuccessVisible(true);
+                if (submittingVisit) return;
+                setSubmittingVisit(true);
+                try {
+                  const submitted = await submitVisitEnquiry(
+                    pg,
+                    visitSlot.label,
+                    effectiveSharing,
+                    visitSlot.scheduledAt
+                  );
+                  if (!submitted) {
+                    Alert.alert(
+                      'Sign in required',
+                      'Please sign in as a PG seeker to request a visit.'
+                    );
+                    return;
+                  }
+                  setConfirmedSlotLabel(visitSlot.label);
+                  setVisitModalVisible(false);
+                  setVisitSuccessVisible(true);
+                  await playBookingConfirmationChime();
+                } catch {
+                  Alert.alert('Visit request failed', 'Please try again.');
+                } finally {
+                  setSubmittingVisit(false);
+                }
               }}
-              style={[styles.visitConfirmBtn, { backgroundColor: theme.primary }]}
+              style={[
+                styles.visitConfirmBtn,
+                { backgroundColor: theme.primary, opacity: submittingVisit ? 0.65 : 1 },
+              ]}
             >
-              <Text style={styles.visitConfirmText}>Confirm Visit Request</Text>
+              <Text style={styles.visitConfirmText}>
+                {submittingVisit ? 'Sending Request...' : 'Send Visit Request'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -657,10 +700,13 @@ export default function PgDetailsScreen() {
               <Ionicons name="checkmark" size={42} color="#FFF" />
             </View>
             <Text style={[styles.successTitle, { color: theme.text }]}>
-              Appointment Confirmed!
+              Visit Request Sent
             </Text>
             <Text style={[styles.successSub, { color: theme.textSecondary }]}>
               {pg.name} • {effectiveSharing} Sharing
+            </Text>
+            <Text style={[styles.successSub, { color: theme.textSecondary, marginTop: 8 }]}>
+              Waiting for the PG owner to approve your visit. Check your Appointments tab for updates.
             </Text>
             <View style={[styles.successSlotBox, { backgroundColor: theme.surfaceElevated }]}>
               <Ionicons name="calendar" size={16} color={theme.primary} />
@@ -935,15 +981,6 @@ const styles = StyleSheet.create({
   visitSub: { fontSize: 13, marginBottom: 12 },
   slotWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   slotPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: RADIUS.pill },
-  visitNoteInput: {
-    borderWidth: 1,
-    borderRadius: RADIUS.md,
-    padding: 12,
-    minHeight: 68,
-    textAlignVertical: 'top',
-    fontSize: 13.5,
-    marginBottom: 12,
-  },
   visitConfirmBtn: {
     paddingVertical: 14,
     borderRadius: RADIUS.md,

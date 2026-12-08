@@ -1,6 +1,39 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  createUserWithEmailAndPassword,
+  deleteUser,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+import type { UserCredential } from 'firebase/auth';
+import {
+  collection,
+  deleteField,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import { getDailyQuoteForDate } from '../data/quotes';
-import { generateId, generateSalt, hashPassword, verifyPassword } from '../services/crypto';
+import { generateId, verifyPassword } from '../services/crypto';
+import {
+  auth as firebaseAuth,
+  firestore,
+  getFirebaseErrorCode,
+  getFirebaseErrorMessage,
+} from '../services/firebase';
 import {
   DEFAULT_CHENNAI_LOCATION,
   detectCurrentLocation,
@@ -8,7 +41,9 @@ import {
   resolveLocalityByQuery,
 } from '../services/locationService';
 import {
+  cancelVisitReminder,
   initializeNotifications,
+  scheduleVisitReminder,
   scheduleDailyQuoteNotification,
   sendNewPgNotification,
   triggerInstantDailyQuoteNotification,
@@ -112,6 +147,122 @@ export interface NewPgInput {
   photos: PgPhoto[];
 }
 
+function isGenderType(value: unknown): value is GenderType {
+  return value === 'Male' || value === 'Female' || value === 'Other';
+}
+
+function isOccupationType(value: unknown): value is OccupationType {
+  return value === 'Studying' || value === 'Employee';
+}
+
+function userProfileDocument(user: UserAccount, uid: string) {
+  return {
+    id: uid,
+    role: 'user' as const,
+    name: user.name,
+    dob: user.dob,
+    email: user.email,
+    address: user.address,
+    phone: user.phone,
+    gender: user.gender,
+    occupation: user.occupation,
+    ...(user.studyingDetails ? { studyingDetails: user.studyingDetails } : {}),
+    ...(user.employeeDetails ? { employeeDetails: user.employeeDetails } : {}),
+    ...(user.avatar ? { avatar: user.avatar } : {}),
+    createdAt: user.createdAt,
+  };
+}
+
+function ownerProfileDocument(owner: OwnerAccount, uid: string) {
+  return {
+    id: uid,
+    role: 'owner' as const,
+    ownerName: owner.ownerName,
+    email: owner.email,
+    phone: owner.phone,
+    ...(owner.avatar ? { avatar: owner.avatar } : {}),
+    createdAt: owner.createdAt,
+  };
+}
+
+function userFromProfile(
+  uid: string,
+  data: Record<string, unknown>,
+  localUser?: UserAccount
+): UserAccount | null {
+  if (
+    data.role !== 'user' ||
+    typeof data.name !== 'string' ||
+    typeof data.dob !== 'string' ||
+    typeof data.email !== 'string' ||
+    typeof data.address !== 'string' ||
+    typeof data.phone !== 'string' ||
+    !isGenderType(data.gender) ||
+    !isOccupationType(data.occupation) ||
+    typeof data.createdAt !== 'string'
+  ) {
+    return null;
+  }
+
+  return {
+    id: uid,
+    role: 'user',
+    name: data.name,
+    dob: data.dob,
+    email: data.email,
+    address: data.address,
+    phone: data.phone,
+    gender: data.gender,
+    occupation: data.occupation,
+    studyingDetails:
+      typeof data.studyingDetails === 'object' && data.studyingDetails !== null
+        ? (data.studyingDetails as UserAccount['studyingDetails'])
+        : undefined,
+    employeeDetails:
+      typeof data.employeeDetails === 'object' && data.employeeDetails !== null
+        ? (data.employeeDetails as UserAccount['employeeDetails'])
+        : undefined,
+    avatar:
+      typeof data.avatar === 'object' && data.avatar !== null
+        ? (data.avatar as UserAccount['avatar'])
+        : undefined,
+    createdAt: data.createdAt,
+    ...(localUser?.passwordHash ? { passwordHash: localUser.passwordHash } : {}),
+    ...(localUser?.passwordSalt ? { passwordSalt: localUser.passwordSalt } : {}),
+  };
+}
+
+function ownerFromProfile(
+  uid: string,
+  data: Record<string, unknown>,
+  localOwner?: OwnerAccount
+): OwnerAccount | null {
+  if (
+    data.role !== 'owner' ||
+    typeof data.ownerName !== 'string' ||
+    typeof data.email !== 'string' ||
+    typeof data.phone !== 'string' ||
+    typeof data.createdAt !== 'string'
+  ) {
+    return null;
+  }
+
+  return {
+    id: uid,
+    role: 'owner',
+    ownerName: data.ownerName,
+    email: data.email,
+    phone: data.phone,
+    avatar:
+      typeof data.avatar === 'object' && data.avatar !== null
+        ? (data.avatar as OwnerAccount['avatar'])
+        : undefined,
+    createdAt: data.createdAt,
+    ...(localOwner?.passwordHash ? { passwordHash: localOwner.passwordHash } : {}),
+    ...(localOwner?.passwordSalt ? { passwordSalt: localOwner.passwordSalt } : {}),
+  };
+}
+
 interface AppContextValue {
   ready: boolean;
   theme: ThemePalette;
@@ -170,12 +321,18 @@ interface AppContextValue {
   }) => Promise<void>;
   connectRoommate: (id: string) => Promise<void>;
   enquiries: VisitEnquiry[];
+  appointmentSyncError: string | null;
   submitVisitEnquiry: (
     pg: PgHostel,
     preferredSlot: string,
     sharingChoice: number,
-    note: string
-  ) => Promise<void>;
+    scheduledAt: string
+  ) => Promise<boolean>;
+  respondToVisitEnquiry: (enquiryId: string, status: 'approved' | 'declined') => Promise<void>;
+  setVisitReminder: (
+    enquiryId: string,
+    minutesBefore: 30 | 60 | null
+  ) => Promise<boolean>;
   chatMessages: ChatMessage[];
   sendPgMessage: (pg: PgHostel, text: string) => Promise<void>;
 }
@@ -199,7 +356,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [locating, setLocating] = useState(false);
   const [roommates, setRoommates] = useState<RoommateProfile[]>([]);
   const [enquiries, setEnquiries] = useState<VisitEnquiry[]>([]);
+  const [appointmentSyncError, setAppointmentSyncError] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const enquiriesRef = useRef(enquiries);
 
   const dailyQuote = useMemo(() => getDailyQuoteForDate(new Date()), []);
   const theme = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
@@ -233,6 +392,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loadRoommates(),
         loadEnquiries(),
         loadChats(),
+        firebaseAuth.authStateReady(),
       ]);
       if (!mounted) return;
 
@@ -247,7 +407,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setEnquiries(savedEnquiries);
       setChatMessages(savedChats);
 
-      if (session) {
+      if (session && firebaseAuth.currentUser?.uid === session.accountId) {
         const validUser =
           session.role === 'user' && db.users.some((u) => u.id === session.accountId);
         const validOwner =
@@ -272,6 +432,62 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
     };
   }, [dailyQuote]);
+
+  useEffect(() => {
+    enquiriesRef.current = enquiries;
+  }, [enquiries]);
+
+  useEffect(() => {
+    if (!role || !accountId) return;
+
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    void firebaseAuth.authStateReady().then(() => {
+      if (disposed) return;
+      if (firebaseAuth.currentUser?.uid !== accountId) {
+        setAppointmentSyncError('Sign in again to sync appointments with Firebase.');
+        return;
+      }
+
+      const ownerView = role === 'owner';
+      const appointmentsQuery = query(
+        collection(firestore, 'appointments'),
+        where(ownerView ? 'ownerId' : 'userId', '==', accountId)
+      );
+      unsubscribe = onSnapshot(
+        appointmentsQuery,
+        (snapshot) => {
+          const previousById = new Map(enquiriesRef.current.map((item) => [item.id, item]));
+          const remoteEnquiries = snapshot.docs.map((item) => {
+            const remote = { ...item.data(), id: item.id } as VisitEnquiry;
+            const previous = previousById.get(remote.id);
+            return previous?.reminderNotificationId
+              ? { ...remote, reminderNotificationId: previous.reminderNotificationId }
+              : remote;
+          });
+          enquiriesRef.current = remoteEnquiries;
+          setEnquiries(remoteEnquiries);
+          setAppointmentSyncError(null);
+          void saveEnquiries(remoteEnquiries).catch((error: unknown) => {
+            console.error('Failed to cache synced appointments', error);
+            setAppointmentSyncError('Appointments synced, but could not be cached on this device.');
+          });
+        },
+        (error) => {
+          console.error('Failed to sync appointments from Firebase', error);
+          setAppointmentSyncError('Could not sync appointments. Check your connection and try again.');
+        }
+      );
+    }).catch((error: unknown) => {
+      console.error('Firebase authentication did not initialize', error);
+      setAppointmentSyncError('Firebase sign-in is unavailable. Please sign in again.');
+    });
+
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, [accountId, role]);
 
   const refreshGpsLocation = useCallback(async () => {
     setLocating(true);
@@ -312,44 +528,173 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       password: string
     ): Promise<{ ok: boolean; error?: string }> => {
       const normalized = email.trim().toLowerCase();
-      if (targetRole === 'user') {
-        const match = users.find((u) => u.email.toLowerCase() === normalized);
-        if (!match) {
-          return { ok: false, error: 'No User account found with this email.' };
+      const localUser = targetRole === 'user'
+        ? users.find((user) => user.email.toLowerCase() === normalized)
+        : undefined;
+      const localOwner = targetRole === 'owner'
+        ? owners.find((owner) => owner.email.toLowerCase() === normalized)
+        : undefined;
+      let legacyPasswordVerified = false;
+      let authenticatedUser;
+
+      try {
+        authenticatedUser = (
+          await signInWithEmailAndPassword(firebaseAuth, normalized, password)
+        ).user;
+      } catch (error) {
+        const code = getFirebaseErrorCode(error);
+        const localAccount = localUser ?? localOwner;
+        if (
+          (code !== 'auth/user-not-found' && code !== 'auth/invalid-credential') ||
+          !localAccount?.passwordHash ||
+          !localAccount.passwordSalt
+        ) {
+          return { ok: false, error: getFirebaseErrorMessage(error) };
         }
-        const valid = await verifyPassword(password, match.passwordSalt, match.passwordHash);
-        if (!valid) {
-          return { ok: false, error: 'Incorrect password. Please try again.' };
+
+        legacyPasswordVerified = await verifyPassword(
+          password,
+          localAccount.passwordSalt,
+          localAccount.passwordHash
+        );
+        if (!legacyPasswordVerified) {
+          return { ok: false, error: 'Incorrect email or password.' };
         }
-        setRole('user');
-        setAccountId(match.id);
-        await saveSecureSession({
-          role: 'user',
-          accountId: match.id,
-          signedInAt: new Date().toISOString(),
-        });
-        refreshGpsLocation().catch(() => undefined);
+
+        try {
+          authenticatedUser = (
+            await createUserWithEmailAndPassword(firebaseAuth, normalized, password)
+          ).user;
+        } catch (createError) {
+          return { ok: false, error: getFirebaseErrorMessage(createError) };
+        }
+      }
+
+      try {
+        const profileRef = doc(firestore, 'profiles', authenticatedUser.uid);
+        const profileSnapshot = await getDoc(profileRef);
+        let profileData: Record<string, unknown> | null = profileSnapshot.exists()
+          ? profileSnapshot.data()
+          : null;
+
+        if (!profileData) {
+          const localAccount = localUser ?? localOwner;
+          if (!localAccount) {
+            await signOut(firebaseAuth);
+            return {
+              ok: false,
+              error: 'Your Firebase account has no app profile. Please contact support.',
+            };
+          }
+          if (!legacyPasswordVerified) {
+            legacyPasswordVerified = await verifyPassword(
+              password,
+              localAccount.passwordSalt ?? '',
+              localAccount.passwordHash ?? ''
+            );
+          }
+          if (!legacyPasswordVerified) {
+            await signOut(firebaseAuth);
+            return {
+              ok: false,
+              error: 'Your Firebase account has no app profile. Please contact support.',
+            };
+          }
+
+          profileData =
+            localAccount.role === 'user'
+              ? userProfileDocument(localAccount, authenticatedUser.uid)
+              : ownerProfileDocument(localAccount, authenticatedUser.uid);
+          await setDoc(profileRef, profileData);
+        }
+
+        const profileRole = profileData.role;
+        if (profileRole !== targetRole) {
+          await signOut(firebaseAuth);
+          return {
+            ok: false,
+            error: `This account is registered as a ${profileRole === 'owner' ? 'PG owner' : 'user'}.`,
+          };
+        }
+
+        const now = new Date().toISOString();
+        if (targetRole === 'user') {
+          const account = userFromProfile(authenticatedUser.uid, profileData, localUser);
+          if (!account) {
+            await signOut(firebaseAuth);
+            return { ok: false, error: 'Your Firebase user profile is incomplete.' };
+          }
+          const nextUsers = [
+            ...users.filter(
+              (user) => user.id !== account.id && user.email.toLowerCase() !== normalized
+            ),
+            account,
+          ];
+          setUsers(nextUsers);
+          await saveUsers(nextUsers);
+          setRole('user');
+          setAccountId(account.id);
+          await saveSecureSession({
+            role: 'user',
+            accountId: account.id,
+            signedInAt: now,
+          });
+          refreshGpsLocation().catch(() => undefined);
+        } else {
+          const account = ownerFromProfile(authenticatedUser.uid, profileData, localOwner);
+          if (!account) {
+            await signOut(firebaseAuth);
+            return { ok: false, error: 'Your Firebase owner profile is incomplete.' };
+          }
+          const nextOwners = [
+            ...owners.filter(
+              (owner) => owner.id !== account.id && owner.email.toLowerCase() !== normalized
+            ),
+            account,
+          ];
+          setOwners(nextOwners);
+          await saveOwners(nextOwners);
+
+          const ownerPgsSnapshot = await getDocs(
+            query(collection(firestore, 'pgs'), where('ownerId', '==', account.id))
+          );
+          const existingPgIds = new Set(ownerPgsSnapshot.docs.map((item) => item.id));
+          const legacyPgs = pgs.filter(
+            (pg) => pg.ownerId === localOwner?.id && !existingPgIds.has(pg.id)
+          );
+          await Promise.all(
+            legacyPgs.map((pg) =>
+              setDoc(doc(firestore, 'pgs', pg.id), { ...pg, ownerId: account.id })
+            )
+          );
+
+          setRole('owner');
+          setAccountId(account.id);
+          await saveSecureSession({
+            role: 'owner',
+            accountId: account.id,
+            signedInAt: now,
+          });
+        }
+
+        const cloudPgsSnapshot = await getDocs(collection(firestore, 'pgs'));
+        const mergedPgs = new Map(pgs.map((pg) => [pg.id, pg]));
+        for (const item of cloudPgsSnapshot.docs) {
+          mergedPgs.set(item.id, { ...item.data(), id: item.id } as PgHostel);
+        }
+        const nextPgs = [...mergedPgs.values()];
+        setPgs(nextPgs);
+        await savePgs(nextPgs);
         return { ok: true };
-      } else {
-        const match = owners.find((o) => o.email.toLowerCase() === normalized);
-        if (!match) {
-          return { ok: false, error: 'No PG Owner account found with this email.' };
-        }
-        const valid = await verifyPassword(password, match.passwordSalt, match.passwordHash);
-        if (!valid) {
-          return { ok: false, error: 'Incorrect password. Please try again.' };
-        }
-        setRole('owner');
-        setAccountId(match.id);
-        await saveSecureSession({
-          role: 'owner',
-          accountId: match.id,
-          signedInAt: new Date().toISOString(),
-        });
-        return { ok: true };
+      } catch (error) {
+        await signOut(firebaseAuth);
+        setRole(null);
+        setAccountId(null);
+        await saveSecureSession(null);
+        return { ok: false, error: getFirebaseErrorMessage(error) };
       }
     },
-    [users, owners, refreshGpsLocation]
+    [users, owners, pgs, refreshGpsLocation]
   );
 
   const signUpUser = useCallback(
@@ -358,41 +703,73 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
         return { ok: false, error: 'An account with this email already exists.' };
       }
-      const salt = await generateSalt();
-      const hash = await hashPassword(input.password, salt);
+      let credential: UserCredential | null = null;
+      let profileCreated = false;
+      try {
+        credential = await createUserWithEmailAndPassword(
+          firebaseAuth,
+          normalizedEmail,
+          input.password
+        );
+        const newUser: UserAccount = {
+          id: credential.user.uid,
+          role: 'user',
+          name: input.name.trim(),
+          dob: input.dob,
+          email: normalizedEmail,
+          address: input.address.trim(),
+          phone: input.phone.trim(),
+          gender: input.gender,
+          occupation: input.occupation,
+          ...(input.occupation === 'Studying' && input.studyingDetails
+            ? { studyingDetails: input.studyingDetails }
+            : {}),
+          ...(input.occupation === 'Employee' && input.employeeDetails
+            ? { employeeDetails: input.employeeDetails }
+            : {}),
+          createdAt: new Date().toISOString(),
+        };
+        await setDoc(
+          doc(firestore, 'profiles', credential.user.uid),
+          userProfileDocument(newUser, credential.user.uid)
+        );
+        profileCreated = true;
 
-      const newUser: UserAccount = {
-        id: generateId('user'),
-        role: 'user',
-        name: input.name.trim(),
-        dob: input.dob,
-        email: normalizedEmail,
-        address: input.address.trim(),
-        phone: input.phone.trim(),
-        gender: input.gender,
-        occupation: input.occupation,
-        studyingDetails: input.occupation === 'Studying' ? input.studyingDetails : undefined,
-        employeeDetails: input.occupation === 'Employee' ? input.employeeDetails : undefined,
-        passwordHash: hash,
-        passwordSalt: salt,
-        createdAt: new Date().toISOString(),
-      };
-
-      const updatedUsers = [...users, newUser];
-      setUsers(updatedUsers);
-      await saveUsers(updatedUsers);
-
-      setRole('user');
-      setAccountId(newUser.id);
-      await saveSecureSession({
-        role: 'user',
-        accountId: newUser.id,
-        signedInAt: new Date().toISOString(),
-      });
-      refreshGpsLocation().catch(() => undefined);
-      return { ok: true };
+        const nextUsers = [...users, newUser];
+        const cloudPgsSnapshot = await getDocs(collection(firestore, 'pgs'));
+        const mergedPgs = new Map(pgs.map((pg) => [pg.id, pg]));
+        for (const item of cloudPgsSnapshot.docs) {
+          mergedPgs.set(item.id, { ...item.data(), id: item.id } as PgHostel);
+        }
+        const nextPgs = [...mergedPgs.values()];
+        setUsers(nextUsers);
+        setPgs(nextPgs);
+        await saveUsers(nextUsers);
+        await savePgs(nextPgs);
+        setRole('user');
+        setAccountId(newUser.id);
+        await saveSecureSession({
+          role: 'user',
+          accountId: newUser.id,
+          signedInAt: newUser.createdAt,
+        });
+        refreshGpsLocation().catch(() => undefined);
+        return { ok: true };
+      } catch (error) {
+        if (credential?.user && !profileCreated) {
+          try {
+            await deleteUser(credential.user);
+          } catch (cleanupError) {
+            return {
+              ok: false,
+              error: `${getFirebaseErrorMessage(error)} Account cleanup also failed: ${getFirebaseErrorMessage(cleanupError)}`,
+            };
+          }
+        }
+        return { ok: false, error: getFirebaseErrorMessage(error) };
+      }
     },
-    [users, refreshGpsLocation]
+    [users, pgs, refreshGpsLocation]
   );
 
   const pushNewPgBroadcast = useCallback(
@@ -422,72 +799,99 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'A PG Owner account with this email already exists.' };
       }
 
-      const salt = await generateSalt();
-      const hash = await hashPassword(input.password, salt);
-      const ownerId = generateId('owner');
-      const now = new Date().toISOString();
+      let credential: UserCredential | null = null;
+      let profileCreated = false;
+      try {
+        credential = await createUserWithEmailAndPassword(
+          firebaseAuth,
+          normalizedEmail,
+          input.password
+        );
+        const ownerId = credential.user.uid;
+        const now = new Date().toISOString();
+        const newOwner: OwnerAccount = {
+          id: ownerId,
+          role: 'owner',
+          ownerName: input.ownerName.trim(),
+          email: normalizedEmail,
+          phone: input.phone.trim(),
+          createdAt: now,
+        };
+        const newPg: PgHostel = {
+          id: generateId('pg'),
+          ownerId,
+          name: input.pgName.trim(),
+          contact: input.pgContact.trim(),
+          email: normalizedEmail,
+          area: input.pgArea.trim(),
+          city: input.pgCity.trim() || 'Chennai',
+          address: input.pgAddress.trim(),
+          latitude: input.latitude,
+          longitude: input.longitude,
+          rentMin: input.rentMin,
+          rentMax: input.rentMax,
+          gender: input.gender,
+          sharing: input.sharing,
+          roomType: input.roomType,
+          food: input.food,
+          features: input.features,
+          photos:
+            input.photos.length > 0
+              ? input.photos
+              : [{ id: generateId('ph'), assetKey: 'exterior' }],
+          verified: true,
+          depositMonths: 1,
+          createdAt: now,
+          updatedAt: now,
+        };
 
-      const newOwner: OwnerAccount = {
-        id: ownerId,
-        role: 'owner',
-        ownerName: input.ownerName.trim(),
-        email: normalizedEmail,
-        phone: input.phone.trim(),
-        passwordHash: hash,
-        passwordSalt: salt,
-        createdAt: now,
-      };
+        await setDoc(
+          doc(firestore, 'profiles', ownerId),
+          ownerProfileDocument(newOwner, ownerId)
+        );
+        profileCreated = true;
+        await setDoc(doc(firestore, 'pgs', newPg.id), newPg);
 
-      const newPg: PgHostel = {
-        id: generateId('pg'),
-        ownerId,
-        name: input.pgName.trim(),
-        contact: input.pgContact.trim(),
-        email: normalizedEmail,
-        area: input.pgArea.trim(),
-        city: input.pgCity.trim() || 'Chennai',
-        address: input.pgAddress.trim(),
-        latitude: input.latitude,
-        longitude: input.longitude,
-        rentMin: input.rentMin,
-        rentMax: input.rentMax,
-        gender: input.gender,
-        sharing: input.sharing,
-        roomType: input.roomType,
-        food: input.food,
-        features: input.features,
-        photos:
-          input.photos.length > 0
-            ? input.photos
-            : [{ id: generateId('ph'), assetKey: 'exterior' }],
-        verified: true,
-        depositMonths: 1,
-        createdAt: now,
-        updatedAt: now,
-      };
+        const nextOwners = [...owners, newOwner];
+        const nextPgs = [newPg, ...pgs];
+        setOwners(nextOwners);
+        setPgs(nextPgs);
+        await Promise.all([saveOwners(nextOwners), savePgs(nextPgs)]);
+        setRole('owner');
+        setAccountId(ownerId);
+        await saveSecureSession({
+          role: 'owner',
+          accountId: ownerId,
+          signedInAt: now,
+        });
 
-      const nextOwners = [...owners, newOwner];
-      const nextPgs = [newPg, ...pgs];
-
-      setOwners(nextOwners);
-      setPgs(nextPgs);
-      await Promise.all([saveOwners(nextOwners), savePgs(nextPgs)]);
-
-      setRole('owner');
-      setAccountId(ownerId);
-      await saveSecureSession({
-        role: 'owner',
-        accountId: ownerId,
-        signedInAt: now,
-      });
-
-      await pushNewPgBroadcast(newPg, notifications);
-      return { ok: true };
+        await pushNewPgBroadcast(newPg, notifications);
+        return { ok: true };
+      } catch (error) {
+        if (credential?.user && !profileCreated) {
+          try {
+            await deleteUser(credential.user);
+          } catch (cleanupError) {
+            return {
+              ok: false,
+              error: `${getFirebaseErrorMessage(error)} Account cleanup also failed: ${getFirebaseErrorMessage(cleanupError)}`,
+            };
+          }
+        }
+        if (profileCreated) {
+          return {
+            ok: false,
+            error: `Your owner account was created, but the PG listing could not sync. Sign in and try adding the listing again. ${getFirebaseErrorMessage(error)}`,
+          };
+        }
+        return { ok: false, error: getFirebaseErrorMessage(error) };
+      }
     },
     [owners, pgs, notifications, pushNewPgBroadcast]
   );
 
   const logout = useCallback(async () => {
+    await signOut(firebaseAuth);
     setRole(null);
     setAccountId(null);
     setCompareIds([]);
@@ -507,6 +911,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const nextUsers = users.map((u) =>
         u.id === currentUser.id ? { ...u, ...updates } : u
       );
+      const updatedUser = nextUsers.find((user) => user.id === currentUser.id);
+      if (updatedUser && firebaseAuth.currentUser?.uid === currentUser.id) {
+        await setDoc(
+          doc(firestore, 'profiles', currentUser.id),
+          userProfileDocument(updatedUser, currentUser.id),
+          { merge: true }
+        );
+      }
       setUsers(nextUsers);
       await saveUsers(nextUsers);
     },
@@ -519,6 +931,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const nextOwners = owners.map((o) =>
         o.id === currentOwner.id ? { ...o, ...updates } : o
       );
+      const updatedOwner = nextOwners.find((owner) => owner.id === currentOwner.id);
+      if (updatedOwner && firebaseAuth.currentUser?.uid === currentOwner.id) {
+        await setDoc(
+          doc(firestore, 'profiles', currentOwner.id),
+          ownerProfileDocument(updatedOwner, currentOwner.id),
+          { merge: true }
+        );
+      }
       setOwners(nextOwners);
       await saveOwners(nextOwners);
     },
@@ -583,6 +1003,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updatedAt: now,
       };
       const nextPgs = [newPg, ...pgs];
+      if (firebaseAuth.currentUser?.uid === ownerId) {
+        await setDoc(doc(firestore, 'pgs', newPg.id), newPg);
+      }
       setPgs(nextPgs);
       await savePgs(nextPgs);
       await pushNewPgBroadcast(newPg, notifications);
@@ -603,6 +1026,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
           : pg
       );
+      const updatedPg = nextPgs.find((pg) => pg.id === pgId);
+      if (updatedPg && firebaseAuth.currentUser?.uid === updatedPg.ownerId) {
+        await setDoc(doc(firestore, 'pgs', pgId), updatedPg);
+      }
       setPgs(nextPgs);
       await savePgs(nextPgs);
       const updated = nextPgs.find((p) => p.id === pgId);
@@ -685,22 +1112,117 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitVisitEnquiry = useCallback(
-    async (pg: PgHostel, preferredSlot: string, sharingChoice: number, note: string) => {
-      if (!currentUser) return;
+    async (
+      pg: PgHostel,
+      preferredSlot: string,
+      sharingChoice: number,
+      scheduledAt: string
+    ): Promise<boolean> => {
+      if (!currentUser || firebaseAuth.currentUser?.uid !== currentUser.id) return false;
       hapticSuccess();
       const entry: VisitEnquiry = {
         id: generateId('enq'),
         pgId: pg.id,
+        ownerId: pg.ownerId,
         pgName: pg.name,
         userId: currentUser.id,
         preferredSlot,
+        scheduledAt,
         sharingChoice,
-        note: note.trim(),
+        note: '',
+        status: 'pending',
         createdAt: new Date().toISOString(),
       };
+      await setDoc(doc(firestore, 'appointments', entry.id), entry);
       const next = [entry, ...enquiries];
       setEnquiries(next);
+      enquiriesRef.current = next;
       await saveEnquiries(next);
+      return true;
+    },
+    [currentUser, enquiries]
+  );
+
+  const respondToVisitEnquiry = useCallback(
+    async (enquiryId: string, status: 'approved' | 'declined') => {
+      if (!currentOwner) return;
+      const enquiry = enquiries.find((item) => item.id === enquiryId);
+      if (!enquiry || (enquiry.ownerId && enquiry.ownerId !== currentOwner.id)) return;
+      const pg = pgs.find((item) => item.id === enquiry.pgId);
+      if (!pg || pg.ownerId !== currentOwner.id || (enquiry.status ?? 'pending') !== 'pending') {
+        return;
+      }
+
+      const next = enquiries.map((item) =>
+        item.id === enquiryId
+          ? { ...item, status, respondedAt: new Date().toISOString() }
+          : item
+      );
+      const updated = next.find((item) => item.id === enquiryId);
+      if (!updated) return;
+      await updateDoc(doc(firestore, 'appointments', enquiryId), {
+        status: updated.status,
+        respondedAt: updated.respondedAt,
+      });
+      setEnquiries(next);
+      enquiriesRef.current = next;
+      await saveEnquiries(next);
+    },
+    [currentOwner, enquiries, pgs]
+  );
+
+  const setVisitReminder = useCallback(
+    async (enquiryId: string, minutesBefore: 30 | 60 | null): Promise<boolean> => {
+      if (!currentUser) return false;
+      const enquiry = enquiries.find(
+        (item) => item.id === enquiryId && item.userId === currentUser.id
+      );
+      if (!enquiry || (enquiry.status ?? 'pending') !== 'approved' || !enquiry.scheduledAt) {
+        return false;
+      }
+
+      if (minutesBefore === null) {
+        await updateDoc(doc(firestore, 'appointments', enquiryId), {
+          reminderMinutes: deleteField(),
+        });
+        await cancelVisitReminder(enquiry.reminderNotificationId);
+        const next = enquiries.map((item) =>
+          item.id === enquiryId
+            ? { ...item, reminderMinutes: undefined, reminderNotificationId: undefined }
+            : item
+        );
+        setEnquiries(next);
+        enquiriesRef.current = next;
+        await saveEnquiries(next);
+        return true;
+      }
+
+      const notificationId = await scheduleVisitReminder(
+        enquiry.pgName,
+        enquiry.scheduledAt,
+        minutesBefore,
+        enquiry.id
+      );
+      if (!notificationId) return false;
+
+      try {
+        await updateDoc(doc(firestore, 'appointments', enquiryId), {
+          reminderMinutes: minutesBefore,
+        });
+      } catch (error) {
+        await cancelVisitReminder(notificationId);
+        throw error;
+      }
+      await cancelVisitReminder(enquiry.reminderNotificationId);
+      const next = enquiries.map((item) =>
+        item.id === enquiryId
+          ? { ...item, reminderMinutes: minutesBefore, reminderNotificationId: notificationId }
+          : item
+      );
+      setEnquiries(next);
+      enquiriesRef.current = next;
+      await saveEnquiries(next);
+      return true;
     },
     [currentUser, enquiries]
   );
@@ -853,6 +1375,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       connectRoommate,
       enquiries,
       submitVisitEnquiry,
+      respondToVisitEnquiry,
+      setVisitReminder,
+      appointmentSyncError,
       chatMessages,
       sendPgMessage,
     }),
@@ -897,6 +1422,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       connectRoommate,
       enquiries,
       submitVisitEnquiry,
+      respondToVisitEnquiry,
+      setVisitReminder,
+      appointmentSyncError,
       chatMessages,
       sendPgMessage,
     ]
